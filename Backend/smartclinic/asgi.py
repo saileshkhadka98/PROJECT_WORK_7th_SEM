@@ -1,5 +1,5 @@
 """
-ASGI config for queue_engine project.
+ASGI config for smartclinic project.
 
 It exposes the ASGI callable as a module-level variable named ``application``.
 
@@ -11,6 +11,6 @@ import os
 
 from django.core.asgi import get_asgi_application
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'queue_engine.settings')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'smartclinic.settings')
 
 application = get_asgi_application()
