@@ -1,3 +1,3 @@
 # PROJECT_WORK_7th_SEM
 
-- This project proposes a Digital Queue Management and Crowd Load Indicator System for Government Offices that introduces digital support to existing service processes. ^_^ 12
+- This project proposes a smart Clinic Management system
