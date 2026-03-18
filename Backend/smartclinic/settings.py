@@ -145,4 +145,8 @@ REST_FRAMEWORK = {
 }
 
 #CORS settings
-CORS_ALLOWED_ORIGINS = True
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:5173",   # React Vite default port
+    "http://127.0.0.1:5173",
+    
+]
