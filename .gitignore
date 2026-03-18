@@ -9,3 +9,9 @@ Frontend/dist/
 
 # System files
 .DS_Store
+
+#Environment variables
+.env
+
+# All pycache files
+**/__pycache__/
