@@ -1,3 +1,31 @@
 from django.db import models
 
-# Create your models here.
+from accounts.models import Patient, Doctor
+from appointments.models import Appointment
+
+
+class Prescription(models.Model):
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name='prescriptions'
+    )
+    doctor = models.ForeignKey(
+        Doctor,
+        on_delete=models.CASCADE,
+        related_name='prescriptions'
+    )
+    appointment = models.OneToOneField(
+        Appointment,
+        on_delete=models.CASCADE,
+        related_name='prescription'
+    )
+    symptoms = models.TextField(blank=True)
+    diagnosis = models.CharField(max_length=255)
+    medicines = models.JSONField()
+    instructions = models.TextField(blank=True)
+    follow_up_date = models.DateField(null=True, blank=True)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.patient} - {self.diagnosis}"

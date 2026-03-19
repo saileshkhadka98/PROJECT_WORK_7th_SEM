@@ -1,3 +1,52 @@
 from django.db import models
 
-# Create your models here.
+from accounts.models import Patient, Doctor
+from appointments.models import Appointment
+
+
+class Token(models.Model):
+    URGENCY_CHOICES = (
+        ('emergency', 'Emergency'),
+        ('normal', 'Normal'),
+        ('routine', 'Routine'),
+    )
+    STATUS_CHOICES = (
+        ('waiting', 'Waiting'),
+        ('serving', 'Serving'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    )
+    patient = models.ForeignKey(
+        Patient,
+        on_delete=models.CASCADE,
+        related_name='tokens'
+    )
+    doctor = models.ForeignKey(
+        Doctor,
+        on_delete=models.CASCADE,
+        related_name='tokens'
+    )
+    appointment = models.OneToOneField(
+        Appointment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='token'
+    )
+    token_number = models.CharField(max_length=10)
+    urgency = models.CharField(
+        max_length=20,
+        choices=URGENCY_CHOICES,
+        default='normal'
+    )
+    priority_score = models.FloatField(default=0.0)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='waiting'
+    )
+    is_appointment = models.BooleanField(default=False)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.token_number} - {self.patient} - {self.status}"
