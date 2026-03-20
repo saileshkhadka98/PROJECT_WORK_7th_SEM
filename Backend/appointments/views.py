@@ -85,3 +85,34 @@ class DoctorAppointmentView(APIView):
         ).order_by('time_slot__start_time')
         serializer = AppointmentSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+class CancelAppointmentView(APIView):
+    def put(self, request, appointment_id):
+        try:
+            patient = request.user.patient_profile
+        except Exception:
+            return Response(
+                {'error': 'Patient profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        try:
+            appointment = Appointment.objects.get(
+                id=appointment_id,
+                patient=patient
+            )
+        except Appointment.DoesNotExist:
+            return Response(
+                {'error': 'Appointment not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        if appointment.status == 'completed':
+            return Response(
+                {'error': 'Cannot cancel completed appointment'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        appointment.status = 'cancelled'
+        appointment.save()
+        return Response(
+            {'message': 'Appointment cancelled successfully'},
+            status=status.HTTP_200_OK
+        )

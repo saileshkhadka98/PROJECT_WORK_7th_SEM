@@ -4,6 +4,7 @@ from .views import (
     BookAppointmentView,
     PatientAppointmentView,
     DoctorAppointmentView,
+    CancelAppointmentView
 )
 
 urlpatterns = [
@@ -11,4 +12,5 @@ urlpatterns = [
     path('book/', BookAppointmentView.as_view(), name='book-appointment'),
     path('patient-appointments/', PatientAppointmentView.as_view(), name='patient-appointments'),
     path('doctor-appointments/', DoctorAppointmentView.as_view(), name='doctor-appointments'),
+    path('cancel/<int:appointment_id>/', CancelAppointmentView.as_view(), name='cancel-appointment'),
 ]

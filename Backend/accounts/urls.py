@@ -9,3 +9,4 @@ urlpatterns = [
     path('doctors-detail/<int:doctor_id>/', DoctorDetailView.as_view(), name='doctor-detail'),
 ]
 
+
