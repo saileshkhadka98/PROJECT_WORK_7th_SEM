@@ -79,3 +79,27 @@ class DoctorDetailView(APIView):
             )
         serializer = DoctorSerializer(doctor)
         return Response(serializer.data, status=status.HTTP_200_OK)   
+    
+
+class DoctorAvailabilityView(APIView):
+    def put(self, request):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        is_available = request.data.get('is_available')
+        if is_available is None:
+            return Response(
+                {'error': 'is_available field required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        doctor.is_available = is_available
+        doctor.save()
+        return Response(
+            {'message': 'Availability updated successfully',
+             'is_available': doctor.is_available},
+            status=status.HTTP_200_OK
+        )   

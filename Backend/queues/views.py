@@ -136,3 +136,35 @@ class CallNextView(APIView):
             {'message': 'No patients in queue'},
             status=status.HTTP_200_OK
         )
+
+    
+class CancelTokenView(APIView):
+    def put(self, request, token_id):
+        try:
+            patient = request.user.patient_profile
+        except Exception:
+            return Response(
+                {'error': 'Patient profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        try:
+            token = Token.objects.get(
+                id=token_id,
+                patient=patient
+            )
+        except Token.DoesNotExist:
+            return Response(
+                {'error': 'Token not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        if token.status == 'completed':
+            return Response(
+                {'error': 'Cannot cancel completed token'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        token.status = 'cancelled'
+        token.save()
+        return Response(
+            {'message': 'Token cancelled successfully'},
+            status=status.HTTP_200_OK
+        )   
