@@ -168,3 +168,27 @@ class CancelTokenView(APIView):
             {'message': 'Token cancelled successfully'},
             status=status.HTTP_200_OK
         )   
+
+class PatientTokenView(APIView):
+    def get(self, request):
+        try:
+            patient = request.user.patient_profile
+        except Exception:
+            return Response(
+                {'error': 'Patient profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        token = Token.objects.filter(
+            patient=patient,
+            status='waiting'
+        ).order_by('-issued_at').first()
+        if token:
+            serializer = TokenSerializer(token)
+            return Response(
+                serializer.data,
+                status=status.HTTP_200_OK
+            )
+        return Response(
+            {'message': 'No active token found'},
+            status=status.HTTP_200_OK
+        )

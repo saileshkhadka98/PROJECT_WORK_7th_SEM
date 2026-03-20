@@ -64,3 +64,21 @@ class PatientPrescriptionView(APIView):
             many=True
         )
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+class DoctorPrescriptionView(APIView):
+    def get(self, request):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        prescriptions = Prescription.objects.filter(
+            doctor=doctor
+        ).order_by('-issued_at')
+        serializer = PrescriptionSerializer(
+            prescriptions,
+            many=True
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)
