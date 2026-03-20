@@ -1,3 +1,66 @@
-from django.shortcuts import render
 
-# Create your views here.
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from .models import Prescription
+from .serializers import PrescriptionSerializer
+from accounts.models import Patient, Doctor
+from appointments.models import Appointment
+
+
+class WritePrescriptionView(APIView):
+    def post(self, request):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        appointment_id = request.data.get('appointment')
+        try:
+            appointment = Appointment.objects.get(
+                id=appointment_id,
+                doctor=doctor
+            )
+        except Appointment.DoesNotExist:
+            return Response(
+                {'error': 'Appointment not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        prescription = Prescription.objects.create(
+            patient=appointment.patient,
+            doctor=doctor,
+            appointment=appointment,
+            symptoms=request.data.get('symptoms', ''),
+            diagnosis=request.data.get('diagnosis', ''),
+            medicines=request.data.get('medicines', []),
+            instructions=request.data.get('instructions', ''),
+            follow_up_date=request.data.get('follow_up_date', None),
+        )
+        appointment.status = 'completed'
+        appointment.save()
+        serializer = PrescriptionSerializer(prescription)
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+
+class PatientPrescriptionView(APIView):
+    def get(self, request):
+        try:
+            patient = request.user.patient_profile
+        except Exception:
+            return Response(
+                {'error': 'Patient profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        prescriptions = Prescription.objects.filter(
+            patient=patient
+        ).order_by('-issued_at')
+        serializer = PrescriptionSerializer(
+            prescriptions,
+            many=True
+        )
+        return Response(serializer.data, status=status.HTTP_200_OK)
