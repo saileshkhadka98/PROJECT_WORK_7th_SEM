@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
-from .models import User
+from .models import User, Doctor
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -41,4 +41,15 @@ class RegisterSerializer(serializers.ModelSerializer):
         )
         return user
 
-
+class DoctorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Doctor
+        fields = (
+            'id',
+            'user',
+            'specialization',
+            'doctor_type',
+            'avg_consultation_time',
+            'room_number',
+            'is_available',
+        )
