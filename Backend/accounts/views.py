@@ -116,3 +116,26 @@ class DoctorAvailabilityView(APIView):
              'is_available': doctor.is_available},
             status=status.HTTP_200_OK
         )
+
+
+class PatientSearchView(APIView):
+    def get(self, request):
+        username = request.query_params.get('username')
+        if not username:
+            return Response(
+                {'error': 'Username required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            patient = Patient.objects.get(
+                user__username=username
+            )
+            return Response({
+                'id': patient.id,
+                'username': patient.user.username,
+            }, status=status.HTTP_200_OK)
+        except Patient.DoesNotExist:
+            return Response(
+                {'error': 'Patient not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )

@@ -19,6 +19,9 @@ function ReceptionistDashboard() {
         urgency: 'normal',
         is_appointment: false,
     })
+    const [patientSearch, setPatientSearch] = useState('')
+    const [patientId, setPatientId] = useState(null)
+    const [searchMessage, setSearchMessage] = useState('')
     const [message, setMessage] = useState('')
     const profileRef = useRef(null)
     const selectedDoctorRef = useRef(null)
@@ -66,6 +69,25 @@ function ReceptionistDashboard() {
         setTokenForm(prev => ({ ...prev, doctor: String(doctor.id) }))
     }
 
+    const handlePatientSearch = async (username) => {
+        setPatientSearch(username)
+        if (!username) {
+            setPatientId(null)
+            setSearchMessage('')
+            return
+        }
+        try {
+            const res = await API.get(
+                `/auth/patient-search/?username=${username}`
+            )
+            setPatientId(res.data.id)
+            setSearchMessage(`✅ Found: ${res.data.username}`)
+        } catch (err) {
+            setPatientId(null)
+            setSearchMessage('Walk-in patient')
+        }
+    }
+
     const handleIssueToken = async (e) => {
         e.preventDefault()
         if (!tokenForm.guest_name || !tokenForm.doctor) {
@@ -79,6 +101,7 @@ function ReceptionistDashboard() {
                 doctor: Number(tokenForm.doctor),
                 urgency: tokenForm.urgency,
                 is_appointment: tokenForm.is_appointment,
+                patient: patientId || null,
             })
             setMessage('Token issued successfully! ✅')
             setShowIssueToken(false)
@@ -88,6 +111,9 @@ function ReceptionistDashboard() {
                 urgency: 'normal',
                 is_appointment: false,
             }))
+            setPatientSearch('')
+            setPatientId(null)
+            setSearchMessage('')
         } catch (err) {
             setMessage('Failed to issue token ❌')
         }
@@ -415,19 +441,27 @@ function ReceptionistDashboard() {
                         <form onSubmit={handleIssueToken}>
                             <div className="mb-4">
                                 <label className="block text-gray-700 mb-2 text-sm font-semibold">
-                                    Patient Name
+                                    Patient Name / Username
                                 </label>
                                 <input
                                     type="text"
                                     value={tokenForm.guest_name}
-                                    onChange={(e) => setTokenForm({
-                                        ...tokenForm,
-                                        guest_name: e.target.value
-                                    })}
+                                    onChange={(e) => {
+                                        setTokenForm({
+                                            ...tokenForm,
+                                            guest_name: e.target.value
+                                        })
+                                        handlePatientSearch(e.target.value)
+                                    }}
                                     className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-purple-500"
-                                    placeholder="Enter patient name"
+                                    placeholder="Enter patient name or username"
                                     required
                                 />
+                                {searchMessage && (
+                                    <p className={`text-xs mt-1 ${patientId ? 'text-green-600' : 'text-gray-500'}`}>
+                                        {searchMessage}
+                                    </p>
+                                )}
                             </div>
                             <div className="mb-4">
                                 <label className="block text-gray-700 mb-2 text-sm font-semibold">
@@ -492,7 +526,12 @@ function ReceptionistDashboard() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setShowIssueToken(false)}
+                                    onClick={() => {
+                                        setShowIssueToken(false)
+                                        setPatientSearch('')
+                                        setPatientId(null)
+                                        setSearchMessage('')
+                                    }}
                                     className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300 transition font-semibold"
                                 >
                                     Cancel
@@ -508,3 +547,4 @@ function ReceptionistDashboard() {
 }
 
 export default ReceptionistDashboard
+

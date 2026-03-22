@@ -7,7 +7,7 @@ from asgiref.sync import async_to_sync
 from .models import Token
 from .serializers import TokenSerializer
 from .utils import calculate_priority_score, calculate_ect
-from accounts.models import Doctor
+from accounts.models import Doctor, Patient
 from appointments.models import Appointment
 
 
@@ -66,6 +66,7 @@ class IssueTokenView(APIView):
         urgency = request.data.get('urgency', 'normal')
         is_appointment = request.data.get('is_appointment', False)
         guest_name = request.data.get('guest_name', '')
+        patient_id = request.data.get('patient', None)
         appointment_id = request.data.get('appointment', None)
 
         try:
@@ -75,6 +76,13 @@ class IssueTokenView(APIView):
                 {'error': 'Doctor not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+
+        patient = None
+        if patient_id:
+            try:
+                patient = Patient.objects.get(id=patient_id)
+            except Patient.DoesNotExist:
+                pass
 
         appointment = None
         if appointment_id:
@@ -100,6 +108,7 @@ class IssueTokenView(APIView):
             token_number = "T-001"
 
         token = Token.objects.create(
+            patient=patient,
             guest_name=guest_name,
             doctor=doctor,
             appointment=appointment,
@@ -111,7 +120,6 @@ class IssueTokenView(APIView):
         token.priority_score = calculate_priority_score(token)
         token.save()
 
-        # Broadcast queue update
         broadcast_queue_update(doctor)
 
         serializer = TokenSerializer(token)
@@ -182,7 +190,6 @@ class CallNextView(APIView):
             next_token.status = 'serving'
             next_token.save()
 
-            # Broadcast queue update
             broadcast_queue_update(doctor)
 
             serializer = TokenSerializer(next_token)
@@ -191,7 +198,6 @@ class CallNextView(APIView):
                 status=status.HTTP_200_OK
             )
 
-        # Broadcast empty queue
         broadcast_queue_update(doctor)
 
         return Response(
@@ -227,7 +233,6 @@ class CancelTokenView(APIView):
         token.status = 'cancelled'
         token.save()
 
-        # Broadcast queue update
         broadcast_queue_update(token.doctor)
 
         return Response(
