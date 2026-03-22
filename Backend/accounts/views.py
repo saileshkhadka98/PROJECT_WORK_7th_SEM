@@ -1,20 +1,32 @@
-from .models import Doctor
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
-from .serializers import DoctorSerializer, RegisterSerializer
+from .serializers import RegisterSerializer, DoctorSerializer
+from .models import Patient, Doctor
 
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        if request.data.get('role', 'patient') != 'patient':
+            return Response(
+                {'error': 'Only patients can self-register.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
         serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
+            try:
+                Patient.objects.create(
+                    user=user,
+                    phone=request.data.get('phone', '')
+                )
+            except Exception as e:
+                print(f"Profile creation error: {e}")
             refresh = RefreshToken.for_user(user)
             return Response({
                 'message': 'User registered successfully',
@@ -50,6 +62,7 @@ class LoginView(APIView):
             status=status.HTTP_401_UNAUTHORIZED
         )
 
+
 class MeView(APIView):
     def get(self, request):
         user = request.user
@@ -59,7 +72,7 @@ class MeView(APIView):
             'email': user.email,
             'role': user.role,
         }, status=status.HTTP_200_OK)
-    
+
 
 class DoctorListView(APIView):
     def get(self, request):
@@ -78,8 +91,8 @@ class DoctorDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         serializer = DoctorSerializer(doctor)
-        return Response(serializer.data, status=status.HTTP_200_OK)   
-    
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
 
 class DoctorAvailabilityView(APIView):
     def put(self, request):
@@ -102,4 +115,4 @@ class DoctorAvailabilityView(APIView):
             {'message': 'Availability updated successfully',
              'is_available': doctor.is_available},
             status=status.HTTP_200_OK
-        )   
+        )

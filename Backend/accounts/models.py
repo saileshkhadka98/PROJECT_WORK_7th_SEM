@@ -1,5 +1,7 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 
 
 class User(AbstractUser):
@@ -17,14 +19,15 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.username} ({self.role})"
-    
+
+
 class Patient(models.Model):
     user = models.OneToOneField(
         User,
         on_delete=models.CASCADE,
         related_name='patient_profile'
     )
-    phone = models.CharField(max_length=15)
+    phone = models.CharField(max_length=15, blank=True)
     date_of_birth = models.DateField(null=True, blank=True)
     blood_group = models.CharField(max_length=5, blank=True)
 
@@ -51,6 +54,7 @@ class Doctor(models.Model):
     avg_consultation_time = models.FloatField(default=10.0)
     room_number = models.CharField(max_length=10, blank=True)
     is_available = models.BooleanField(default=False)
+    phone = models.CharField(max_length=15, blank=True)
 
     def __str__(self):
         return f"Dr. {self.user.username} - {self.specialization}"
@@ -62,7 +66,22 @@ class Receptionist(models.Model):
         on_delete=models.CASCADE,
         related_name='receptionist_profile'
     )
-    phone = models.CharField(max_length=15)
+    phone = models.CharField(max_length=15, blank=True)
 
     def __str__(self):
-        return f"{self.user.username} - Receptionist"    
+        return f"{self.user.username} - Receptionist"
+
+
+@receiver(post_save, sender=User)
+def create_profile(sender, instance, created, **kwargs):
+    if created:
+        if instance.role == 'doctor':
+            Doctor.objects.get_or_create(
+                user=instance,
+                defaults={'specialization': 'General Physician'}
+            )
+        elif instance.role == 'receptionist':
+            Receptionist.objects.get_or_create(
+                user=instance,
+                defaults={'phone': ''}
+            )

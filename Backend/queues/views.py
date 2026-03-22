@@ -4,7 +4,7 @@ from rest_framework.views import APIView
 from .models import Token
 from .serializers import TokenSerializer
 from .utils import calculate_priority_score
-from accounts.models import Patient, Doctor
+from accounts.models import Doctor
 from appointments.models import Appointment
 
 
@@ -17,25 +17,28 @@ class IssueTokenView(APIView):
                 {'error': 'Receptionist profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        patient_id = request.data.get('patient')
         doctor_id = request.data.get('doctor')
         urgency = request.data.get('urgency', 'normal')
         is_appointment = request.data.get('is_appointment', False)
+        guest_name = request.data.get('guest_name', '')
         appointment_id = request.data.get('appointment', None)
 
         try:
-            patient = Patient.objects.get(id=patient_id)
             doctor = Doctor.objects.get(id=doctor_id)
-        except Patient.DoesNotExist:
-            return Response(
-                {'error': 'Patient not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
         except Doctor.DoesNotExist:
             return Response(
                 {'error': 'Doctor not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+
+        appointment = None
+        if appointment_id:
+            try:
+                appointment = Appointment.objects.get(
+                    id=appointment_id
+                )
+            except Appointment.DoesNotExist:
+                pass
 
         last_token = Token.objects.filter(
             doctor=doctor
@@ -49,22 +52,13 @@ class IssueTokenView(APIView):
         except (ValueError, IndexError):
             token_number = "T-001"
 
-        appointment = None
-        if is_appointment and appointment_id:
-            try:
-                appointment = Appointment.objects.get(
-                    id=appointment_id
-                )
-            except Appointment.DoesNotExist:
-                pass
-
         token = Token.objects.create(
-            patient=patient,
+            guest_name=guest_name,
             doctor=doctor,
+            appointment=appointment,
             token_number=token_number,
             urgency=urgency,
             is_appointment=is_appointment,
-            appointment=appointment,
             status='waiting',
         )
         token.priority_score = calculate_priority_score(token)
@@ -90,6 +84,16 @@ class QueueStatusView(APIView):
             doctor=doctor,
             status='waiting'
         ).order_by('-priority_score')
+
+        for token in tokens:
+            token.priority_score = calculate_priority_score(token)
+            token.save()
+
+        tokens = Token.objects.filter(
+            doctor=doctor,
+            status='waiting'
+        ).order_by('-priority_score')
+
         serializer = TokenSerializer(tokens, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -137,7 +141,7 @@ class CallNextView(APIView):
             status=status.HTTP_200_OK
         )
 
-    
+
 class CancelTokenView(APIView):
     def put(self, request, token_id):
         try:
@@ -167,7 +171,8 @@ class CancelTokenView(APIView):
         return Response(
             {'message': 'Token cancelled successfully'},
             status=status.HTTP_200_OK
-        )   
+        )
+
 
 class PatientTokenView(APIView):
     def get(self, request):

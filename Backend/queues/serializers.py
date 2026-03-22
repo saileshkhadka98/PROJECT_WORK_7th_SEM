@@ -4,6 +4,7 @@ from .models import Token
 
 class TokenSerializer(serializers.ModelSerializer):
     ect_minutes = serializers.SerializerMethodField()
+    patient_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Token
@@ -11,6 +12,8 @@ class TokenSerializer(serializers.ModelSerializer):
             'id',
             'token_number',
             'patient',
+            'patient_name',
+            'guest_name',
             'doctor',
             'urgency',
             'priority_score',
@@ -24,6 +27,11 @@ class TokenSerializer(serializers.ModelSerializer):
             'priority_score',
             'issued_at',
         )
+
+    def get_patient_name(self, obj):
+        if obj.patient:
+            return obj.patient.user.username
+        return obj.guest_name or 'Walk-in'
 
     def get_ect_minutes(self, obj):
         from .utils import calculate_ect

@@ -42,14 +42,20 @@ class RegisterSerializer(serializers.ModelSerializer):
         return user
 
 class DoctorSerializer(serializers.ModelSerializer):
+    username= serializers.SerializerMethodField()
     class Meta:
         model = Doctor
         fields = (
             'id',
             'user',
+            'username',
             'specialization',
             'doctor_type',
             'avg_consultation_time',
             'room_number',
             'is_available',
+            'phone',
         )
+    def get_username(self, obj):
+        return obj.user.username
+    

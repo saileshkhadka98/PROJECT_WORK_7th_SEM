@@ -19,7 +19,14 @@ class Token(models.Model):
     patient = models.ForeignKey(
         Patient,
         on_delete=models.CASCADE,
-        related_name='tokens'
+        related_name='tokens',
+        null=True,
+        blank=True,
+    )
+    guest_name = models.CharField(
+        max_length=100, 
+        blank=True,
+        default=''
     )
     doctor = models.ForeignKey(
         Doctor,
@@ -49,4 +56,5 @@ class Token(models.Model):
     issued_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.token_number} - {self.patient} - {self.status}"
+        name= self.guest_name or (self.patient.user.username if self.patient else "Unknown")
+        return f"{self.token_number} - {name} - {self.status}"
