@@ -3,7 +3,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import TimeSlot, Appointment
 from .serializers import TimeSlotSerializer, AppointmentSerializer
-from accounts.models import Patient, Doctor
 
 
 class AvailableSlotView(APIView):
@@ -20,36 +19,45 @@ class BookAppointmentView(APIView):
     def post(self, request):
         try:
             patient = request.user.patient_profile
-        except Patient.DoesNotExist:
+        except Exception:
             return Response(
                 {'error': 'Patient profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
         time_slot_id = request.data.get('time_slot')
+        symptoms = request.data.get('symptoms', '')
+
         try:
-            time_slot = TimeSlot.objects.get(id=time_slot_id)
+            time_slot = TimeSlot.objects.get(
+                id=time_slot_id,
+                is_booked=False
+            )
         except TimeSlot.DoesNotExist:
             return Response(
-                {'error': 'Time slot not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        if time_slot.is_booked:
-            return Response(
-                {'error': 'Slot already booked'},
+                {'error': 'Time slot not available or already booked'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        appointment = Appointment.objects.create(
-            patient=patient,
-            doctor=time_slot.doctor,
-            time_slot=time_slot,
-            symptoms=request.data.get('symptoms', ''),
-            status='confirmed',
-            is_walk_in=False
-        )
-        time_slot.is_booked = True
-        time_slot.save()
+
+        try:
+            appointment = Appointment.objects.create(
+                patient=patient,
+                doctor=time_slot.doctor,
+                time_slot=time_slot,
+                symptoms=symptoms,
+                status='confirmed',
+                is_walk_in=False
+            )
+            time_slot.is_booked = True
+            time_slot.save()
+        except Exception:
+            return Response(
+                {'error': 'Slot already booked by another patient'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = AppointmentSerializer(appointment)
         return Response(
-            AppointmentSerializer(appointment).data,
+            serializer.data,
             status=status.HTTP_201_CREATED
         )
 
@@ -58,7 +66,7 @@ class PatientAppointmentView(APIView):
     def get(self, request):
         try:
             patient = request.user.patient_profile
-        except Patient.DoesNotExist:
+        except Exception:
             return Response(
                 {'error': 'Patient profile not found'},
                 status=status.HTTP_404_NOT_FOUND
@@ -74,7 +82,7 @@ class DoctorAppointmentView(APIView):
     def get(self, request):
         try:
             doctor = request.user.doctor_profile
-        except Doctor.DoesNotExist:
+        except Exception:
             return Response(
                 {'error': 'Doctor profile not found'},
                 status=status.HTTP_404_NOT_FOUND
@@ -85,6 +93,7 @@ class DoctorAppointmentView(APIView):
         ).order_by('time_slot__start_time')
         serializer = AppointmentSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
 
 class CancelAppointmentView(APIView):
     def put(self, request, appointment_id):
