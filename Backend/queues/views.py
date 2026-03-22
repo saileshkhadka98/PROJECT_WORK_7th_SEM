@@ -2,11 +2,55 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils.timezone import now
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
 from .models import Token
 from .serializers import TokenSerializer
-from .utils import calculate_priority_score
+from .utils import calculate_priority_score, calculate_ect
 from accounts.models import Doctor
 from appointments.models import Appointment
+
+
+def get_queue_data(doctor):
+    tokens = Token.objects.filter(
+        doctor=doctor,
+        status='waiting'
+    ).order_by('-priority_score')
+
+    for token in tokens:
+        token.priority_score = calculate_priority_score(token)
+        token.save()
+
+    tokens = Token.objects.filter(
+        doctor=doctor,
+        status='waiting'
+    ).order_by('-priority_score')
+
+    result = []
+    for index, token in enumerate(tokens):
+        result.append({
+            'id': token.id,
+            'token_number': token.token_number,
+            'patient_name': token.patient.user.username if token.patient else token.guest_name or 'Walk-in',
+            'urgency': token.urgency,
+            'priority_score': token.priority_score,
+            'status': token.status,
+            'ect_minutes': calculate_ect(index + 1, doctor),
+            'is_appointment': token.is_appointment,
+        })
+    return result
+
+
+def broadcast_queue_update(doctor):
+    channel_layer = get_channel_layer()
+    queue_data = get_queue_data(doctor)
+    async_to_sync(channel_layer.group_send)(
+        f'queue_{doctor.id}',
+        {
+            'type': 'queue_update',
+            'data': queue_data
+        }
+    )
 
 
 class IssueTokenView(APIView):
@@ -66,6 +110,9 @@ class IssueTokenView(APIView):
         )
         token.priority_score = calculate_priority_score(token)
         token.save()
+
+        # Broadcast queue update
+        broadcast_queue_update(doctor)
 
         serializer = TokenSerializer(token)
         return Response(
@@ -134,11 +181,19 @@ class CallNextView(APIView):
         if next_token:
             next_token.status = 'serving'
             next_token.save()
+
+            # Broadcast queue update
+            broadcast_queue_update(doctor)
+
             serializer = TokenSerializer(next_token)
             return Response(
                 serializer.data,
                 status=status.HTTP_200_OK
             )
+
+        # Broadcast empty queue
+        broadcast_queue_update(doctor)
+
         return Response(
             {'message': 'No patients in queue'},
             status=status.HTTP_200_OK
@@ -171,6 +226,10 @@ class CancelTokenView(APIView):
             )
         token.status = 'cancelled'
         token.save()
+
+        # Broadcast queue update
+        broadcast_queue_update(token.doctor)
+
         return Response(
             {'message': 'Token cancelled successfully'},
             status=status.HTTP_200_OK

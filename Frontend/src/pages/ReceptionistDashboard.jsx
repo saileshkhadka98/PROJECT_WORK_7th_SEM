@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API from '../services/api'
+import useQueueSocket from '../services/useQueueSocket'
 
 function ReceptionistDashboard() {
     const navigate = useNavigate()
     const username = localStorage.getItem('username')
     const [doctors, setDoctors] = useState([])
-    const [queue, setQueue] = useState([])
     const [selectedDoctor, setSelectedDoctor] = useState(null)
     const [loading, setLoading] = useState(true)
     const [activeTab, setActiveTab] = useState('queue')
@@ -23,15 +23,10 @@ function ReceptionistDashboard() {
     const profileRef = useRef(null)
     const selectedDoctorRef = useRef(null)
 
-    useEffect(() => {
-        fetchData()
-    }, [])
+    const { queueData, connected } = useQueueSocket(selectedDoctor?.id)
 
     useEffect(() => {
-        const interval = setInterval(() => {
-            refreshQueue()
-        }, 10000)
-        return () => clearInterval(interval)
+        fetchData()
     }, [])
 
     useEffect(() => {
@@ -43,16 +38,6 @@ function ReceptionistDashboard() {
         document.addEventListener('mousedown', handleClickOutside)
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
-
-    const refreshQueue = async () => {
-        if (!selectedDoctorRef.current) return
-        try {
-            const queueRes = await API.get(
-                `/queues/status/${selectedDoctorRef.current.id}/`
-            )
-            setQueue(queueRes.data)
-        } catch (err) { console.error(err) }
-    }
 
     const fetchData = async () => {
         try {
@@ -66,10 +51,6 @@ function ReceptionistDashboard() {
                     ...prev,
                     doctor: String(first.id)
                 }))
-                const queueRes = await API.get(
-                    `/queues/status/${first.id}/`
-                )
-                setQueue(queueRes.data)
             }
         } catch (err) { console.error(err) }
         try {
@@ -79,14 +60,10 @@ function ReceptionistDashboard() {
         setLoading(false)
     }
 
-    const handleDoctorSelect = async (doctor) => {
+    const handleDoctorSelect = (doctor) => {
         setSelectedDoctor(doctor)
         selectedDoctorRef.current = doctor
         setTokenForm(prev => ({ ...prev, doctor: String(doctor.id) }))
-        try {
-            const queueRes = await API.get(`/queues/status/${doctor.id}/`)
-            setQueue(queueRes.data)
-        } catch (err) { console.error(err) }
     }
 
     const handleIssueToken = async (e) => {
@@ -111,12 +88,6 @@ function ReceptionistDashboard() {
                 urgency: 'normal',
                 is_appointment: false,
             }))
-            if (selectedDoctorRef.current) {
-                const queueRes = await API.get(
-                    `/queues/status/${selectedDoctorRef.current.id}/`
-                )
-                setQueue(queueRes.data)
-            }
         } catch (err) {
             setMessage('Failed to issue token ❌')
         }
@@ -130,10 +101,6 @@ function ReceptionistDashboard() {
                 doctor: selectedDoctorRef.current.id
             })
             setMessage('Next patient called! ✅')
-            const queueRes = await API.get(
-                `/queues/status/${selectedDoctorRef.current.id}/`
-            )
-            setQueue(queueRes.data)
         } catch (err) {
             setMessage('Failed to call next ❌')
         }
@@ -239,13 +206,21 @@ function ReceptionistDashboard() {
             <div className="ml-64 flex-1 p-8">
 
                 {/* Header */}
-                <div className="mb-8">
+                <div className="mb-4">
                     <h2 className="text-2xl font-bold text-gray-800">
                         Welcome, {username}! 👋
                     </h2>
                     <p className="text-gray-500 mt-1">
                         Manage patient queue and tokens
                     </p>
+                </div>
+
+                {/* Connection Status */}
+                <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-6
+                    ${connected ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}
+                `}>
+                    <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`}></span>
+                    {connected ? 'Live Connected' : 'Reconnecting...'}
                 </div>
 
                 {/* Message Banner */}
@@ -284,7 +259,7 @@ function ReceptionistDashboard() {
                             <div>
                                 <p className="text-gray-500 text-sm">In Queue</p>
                                 <p className="text-3xl font-bold text-blue-800 mt-1">
-                                    {queue.length}
+                                    {queueData.length}
                                 </p>
                             </div>
                             <span className="text-4xl">🎫</span>
@@ -322,7 +297,7 @@ function ReceptionistDashboard() {
                         </div>
 
                         {/* Queue List */}
-                        {queue.length === 0 ? (
+                        {queueData.length === 0 ? (
                             <div className="text-center py-12">
                                 <p className="text-6xl mb-4">🎫</p>
                                 <p className="text-gray-500 text-lg font-semibold">
@@ -331,7 +306,7 @@ function ReceptionistDashboard() {
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                {queue.map((item, index) => (
+                                {queueData.map((item, index) => (
                                     <div key={item.id} className={`rounded-xl p-4 border-l-4 transition
                                         ${item.status === 'serving' ? 'border-green-500 bg-green-50' : 'border-purple-200 bg-purple-50'}
                                     `}>
