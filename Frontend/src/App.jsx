@@ -7,6 +7,7 @@ import DoctorDashboard from './pages/DoctorDashboard'
 import ReceptionistDashboard from './pages/ReceptionistDashboard'
 import BookAppointmentPage from './pages/BookAppointmentPage'
 import WritePrescriptionPage from './pages/WritePrescriptionPage'
+import ProtectedRoute from './components/ProtectedRoute'
 
 function App() {
     return (
@@ -15,11 +16,46 @@ function App() {
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
-                <Route path="/patient-dashboard" element={<PatientDashboard />} />
-                <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
-                <Route path="/receptionist-dashboard" element={<ReceptionistDashboard />} />
-                <Route path="/book-appointment" element={<BookAppointmentPage />}/>
-                <Route path="/write-prescription/:appointmentId" element={<WritePrescriptionPage />}/>
+                <Route
+                    path="/patient-dashboard"
+                    element={
+                        <ProtectedRoute allowedRole="patient">
+                            <PatientDashboard />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/doctor-dashboard"
+                    element={
+                        <ProtectedRoute allowedRole="doctor">
+                            <DoctorDashboard />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/receptionist-dashboard"
+                    element={
+                        <ProtectedRoute allowedRole="receptionist">
+                            <ReceptionistDashboard />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/book-appointment"
+                    element={
+                        <ProtectedRoute allowedRole="patient">
+                            <BookAppointmentPage />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/write-prescription/:appointmentId"
+                    element={
+                        <ProtectedRoute allowedRole="doctor">
+                            <WritePrescriptionPage />
+                        </ProtectedRoute>
+                    }
+                />
             </Routes>
         </BrowserRouter>
     )
