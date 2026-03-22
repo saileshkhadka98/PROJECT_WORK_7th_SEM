@@ -1,6 +1,7 @@
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.utils.timezone import now
 from .models import Token
 from .serializers import TokenSerializer
 from .utils import calculate_priority_score
@@ -40,8 +41,10 @@ class IssueTokenView(APIView):
             except Appointment.DoesNotExist:
                 pass
 
+        today = now().date()
         last_token = Token.objects.filter(
-            doctor=doctor
+            doctor=doctor,
+            issued_at__date=today
         ).order_by('-id').first()
 
         try:
