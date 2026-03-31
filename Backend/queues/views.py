@@ -14,7 +14,7 @@ from appointments.models import Appointment
 def get_queue_data(doctor):
     tokens = Token.objects.filter(
         doctor=doctor,
-        status='waiting'
+        status__in=['waiting', 'serving']
     ).order_by('-priority_score')
 
     for token in tokens:
@@ -23,7 +23,7 @@ def get_queue_data(doctor):
 
     tokens = Token.objects.filter(
         doctor=doctor,
-        status='waiting'
+        status__in=['waiting', 'serving']
     ).order_by('-priority_score')
 
     result = []
@@ -32,11 +32,13 @@ def get_queue_data(doctor):
             'id': token.id,
             'token_number': token.token_number,
             'patient_name': token.patient.user.username if token.patient else token.guest_name or 'Walk-in',
+            'patient_id': token.patient.id if token.patient else None,
             'urgency': token.urgency,
             'priority_score': token.priority_score,
             'status': token.status,
             'ect_minutes': calculate_ect(index + 1, doctor),
             'is_appointment': token.is_appointment,
+            'appointment_id': token.appointment.id if token.appointment else None,
         })
     return result
 
@@ -140,7 +142,7 @@ class QueueStatusView(APIView):
             )
         tokens = Token.objects.filter(
             doctor=doctor,
-            status='waiting'
+            status__in=['waiting', 'serving']
         ).order_by('-priority_score')
 
         for token in tokens:
@@ -149,7 +151,7 @@ class QueueStatusView(APIView):
 
         tokens = Token.objects.filter(
             doctor=doctor,
-            status='waiting'
+            status__in=['waiting', 'serving']
         ).order_by('-priority_score')
 
         serializer = TokenSerializer(tokens, many=True)
@@ -208,37 +210,46 @@ class CallNextView(APIView):
 
 class CancelTokenView(APIView):
     def put(self, request, token_id):
+        # 1. Get the Token
         try:
-            patient = request.user.patient_profile
-        except Exception:
-            return Response(
-                {'error': 'Patient profile not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        try:
-            token = Token.objects.get(
-                id=token_id,
-                patient=patient
-            )
+            token = Token.objects.get(id=token_id)
         except Token.DoesNotExist:
+            return Response({'error': 'Token not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        # 2. Check Permissions
+        user = request.user
+        is_receptionist = getattr(user, 'role', '') == 'receptionist'
+        
+        # Check if the user is the patient who owns the token
+        is_owner = False
+        if hasattr(user, 'patient_profile') and token.patient == user.patient_profile:
+            is_owner = True
+
+        # If neither a receptionist nor the owner, block them
+        if not (is_receptionist or is_owner):
             return Response(
-                {'error': 'Token not found'},
-                status=status.HTTP_404_NOT_FOUND
+                {'error': 'You do not have permission to cancel this token'}, 
+                status=status.HTTP_403_FORBIDDEN
             )
+
+        # 3. Status Logic
         if token.status == 'completed':
-            return Response(
-                {'error': 'Cannot cancel completed token'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            return Response({'error': 'Cannot cancel a completed token'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if token.status == 'cancelled':
+            return Response({'message': 'Token is already cancelled'}, status=status.HTTP_200_OK)
+
+        # 4. Perform Update
         token.status = 'cancelled'
         token.save()
 
-        broadcast_queue_update(token.doctor)
+        # 5. Broadcast (WebSocket)
+        try:
+            broadcast_queue_update(token.doctor)
+        except NameError:
+            pass # Handle if broadcast function isn't imported
 
-        return Response(
-            {'message': 'Token cancelled successfully'},
-            status=status.HTTP_200_OK
-        )
+        return Response({'message': 'Token cancelled successfully'}, status=status.HTTP_200_OK)
 
 
 class PatientTokenView(APIView):
@@ -252,7 +263,7 @@ class PatientTokenView(APIView):
             )
         token = Token.objects.filter(
             patient=patient,
-            status='waiting'
+            status__in=['waiting', 'serving']
         ).order_by('-issued_at').first()
         if token:
             serializer = TokenSerializer(token)

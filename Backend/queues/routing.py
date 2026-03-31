@@ -9,15 +9,9 @@ websocket_urlpatterns = [
 ]
 
 
-# ## What Each File Does
-# ```
-# consumers.py:
-# ✅ Handles WebSocket connections
-# ✅ Sends queue data on connect
-# ✅ Updates all connected clients
-# ✅ Recalculates priority scores
-# ✅ Calculates ECT per position
+
+
 
 # routing.py:
-# ✅ Maps WebSocket URL to consumer
-# ✅ ws/queues/<doctor_id>/
+#  Maps WebSocket URL to consumer
+#  ws/queues/<doctor_id>/

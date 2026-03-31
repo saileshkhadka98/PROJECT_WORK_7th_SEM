@@ -18,7 +18,6 @@ class QueueConsumer(AsyncWebsocketConsumer):
         )
         await self.accept()
 
-        # Send current queue on connect
         queue_data = await self.get_queue_data()
         await self.send(text_data=json.dumps({
             'type': 'queue_update',
@@ -32,7 +31,6 @@ class QueueConsumer(AsyncWebsocketConsumer):
         )
 
     async def receive(self, text_data):
-        # Client can request queue refresh
         data = json.loads(text_data)
         if data.get('type') == 'refresh':
             queue_data = await self.get_queue_data()
@@ -53,7 +51,7 @@ class QueueConsumer(AsyncWebsocketConsumer):
             doctor = Doctor.objects.get(id=self.doctor_id)
             tokens = Token.objects.filter(
                 doctor=doctor,
-                status='waiting'
+                status__in=['waiting', 'serving']
             ).order_by('-priority_score')
 
             for token in tokens:
@@ -62,7 +60,7 @@ class QueueConsumer(AsyncWebsocketConsumer):
 
             tokens = Token.objects.filter(
                 doctor=doctor,
-                status='waiting'
+                status__in=['waiting', 'serving']
             ).order_by('-priority_score')
 
             result = []
@@ -71,12 +69,23 @@ class QueueConsumer(AsyncWebsocketConsumer):
                     'id': token.id,
                     'token_number': token.token_number,
                     'patient_name': token.patient.user.username if token.patient else token.guest_name or 'Walk-in',
+                    'patient_id': token.patient.id if token.patient else None,
                     'urgency': token.urgency,
                     'priority_score': token.priority_score,
                     'status': token.status,
                     'ect_minutes': calculate_ect(index + 1, doctor),
                     'is_appointment': token.is_appointment,
+                    'appointment_id': token.appointment.id if token.appointment else None,
                 })
             return result
         except Doctor.DoesNotExist:
             return []
+
+
+
+ # consumers.py:
+# Handles WebSocket connections
+#  Sends queue data on connect
+#  Updates all connected clients
+#  Recalculates priority scores
+#  Calculates ECT per position           

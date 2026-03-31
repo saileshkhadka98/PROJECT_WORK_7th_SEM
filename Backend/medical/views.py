@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from .models import Prescription
 from .serializers import PrescriptionSerializer
-from accounts.models import Doctor
+from accounts.models import Doctor, Patient
 from appointments.models import Appointment
 
 
@@ -17,33 +17,48 @@ class WritePrescriptionView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        appointment_id = request.data.get('appointment')
+        appointment_id = request.data.get('appointment', None)
+        patient_id = request.data.get('patient', None)
 
-        if not appointment_id:
+        patient = None
+        appointment = None
+
+        if appointment_id:
+            try:
+                appointment = Appointment.objects.get(
+                    id=appointment_id,
+                    doctor=doctor
+                )
+                patient = appointment.patient
+            except Appointment.DoesNotExist:
+                return Response(
+                    {'error': 'Appointment not found'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        elif patient_id:
+            try:
+                patient = Patient.objects.get(id=patient_id)
+            except Patient.DoesNotExist:
+                return Response(
+                    {'error': 'Patient not found'},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+        else:
             return Response(
-                {'error': 'Appointment ID required'},
+                {'error': 'Appointment or patient required'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            appointment = Appointment.objects.get(
-                id=appointment_id,
-                doctor=doctor
-            )
-        except Appointment.DoesNotExist:
+        if appointment and Prescription.objects.filter(
+            appointment=appointment
+        ).exists():
             return Response(
-                {'error': 'Appointment not found or does not belong to you'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        if Prescription.objects.filter(appointment=appointment).exists():
-            return Response(
-                {'error': 'Prescription already written for this appointment'},
+                {'error': 'Prescription already written'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         prescription = Prescription.objects.create(
-            patient=appointment.patient,
+            patient=patient,
             doctor=doctor,
             appointment=appointment,
             symptoms=request.data.get('symptoms', ''),
@@ -52,8 +67,10 @@ class WritePrescriptionView(APIView):
             instructions=request.data.get('instructions', ''),
             follow_up_date=request.data.get('follow_up_date') or None,
         )
-        appointment.status = 'completed'
-        appointment.save()
+
+        if appointment:
+            appointment.status = 'completed'
+            appointment.save()
 
         serializer = PrescriptionSerializer(prescription)
         return Response(
