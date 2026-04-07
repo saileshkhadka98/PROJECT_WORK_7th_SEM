@@ -88,4 +88,31 @@ class QueueConsumer(AsyncWebsocketConsumer):
 #  Sends queue data on connect
 #  Updates all connected clients
 #  Recalculates priority scores
-#  Calculates ECT per position           
+#  Calculates ECT per position    
+
+#NEW CONSUMER FOR NOTIFICATIONS
+class NotificationConsumer(AsyncWebsocketConsumer):
+    async def connect(self):
+        # Captures username from the URL routing
+        self.username = self.scope['url_route']['kwargs']['username']
+        self.group_name = f'notify_{self.username}'
+
+        await self.channel_layer.group_add(
+            self.group_name,
+            self.channel_name
+        )
+        await self.accept()
+
+    async def disconnect(self, close_code):
+        await self.channel_layer.group_discard(
+            self.group_name,
+            self.channel_name
+        )
+
+    # This method receives the signal from your views.py
+    async def token_notification(self, event):
+        await self.send(text_data=json.dumps({
+            'type': 'token_notification',
+            'message': event['message']
+        }))
+       

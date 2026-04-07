@@ -6,6 +6,10 @@ websocket_urlpatterns = [
         r'ws/queues/(?P<doctor_id>\d+)/$',
         consumers.QueueConsumer.as_asgi()
     ),
+    #NEW NOTIFICATION ROUTE
+    re_path(
+        r'ws/notifications/(?P<username>[\w.@+-]+)/$', 
+        consumers.NotificationConsumer.as_asgi()),
 ]
 
 

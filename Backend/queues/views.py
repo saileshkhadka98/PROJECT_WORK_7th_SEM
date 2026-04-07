@@ -54,6 +54,20 @@ def broadcast_queue_update(doctor):
         }
     )
 
+# --- ADD THIS NEW FUNCTION HERE ---
+def broadcast_patient_notification(token):
+    """Notify specific patient that a token has been issued/updated"""
+    if token.patient:
+        channel_layer = get_channel_layer()
+        patient_username = token.patient.user.username
+        async_to_sync(channel_layer.group_send)(
+            f"notify_{patient_username}",
+            {
+                "type": "token_notification", # Matches Consumer method
+                "message": "TOKEN_ISSUED"
+            }
+        )    
+
 
 class IssueTokenView(APIView):
     def post(self, request):
@@ -123,6 +137,7 @@ class IssueTokenView(APIView):
         token.save()
 
         broadcast_queue_update(doctor)
+        broadcast_patient_notification(token) # Notify patient of new token
 
         serializer = TokenSerializer(token)
         return Response(
