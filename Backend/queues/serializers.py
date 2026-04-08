@@ -18,7 +18,6 @@ class TokenSerializer(serializers.ModelSerializer):
             'urgency',
             'priority_score',
             'status',
-            'is_appointment',
             'issued_at',
             'ect_minutes',
         )

@@ -52,7 +52,7 @@ class Token(models.Model):
         choices=STATUS_CHOICES,
         default='waiting'
     )
-    is_appointment = models.BooleanField(default=False)
+    #is_appointment = models.BooleanField(default=False)
     issued_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

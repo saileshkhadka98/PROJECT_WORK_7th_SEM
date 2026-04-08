@@ -37,7 +37,6 @@ def get_queue_data(doctor):
             'priority_score': token.priority_score,
             'status': token.status,
             'ect_minutes': calculate_ect(index + 1, doctor),
-            'is_appointment': token.is_appointment,
             'appointment_id': token.appointment.id if token.appointment else None,
         })
     return result
@@ -80,7 +79,6 @@ class IssueTokenView(APIView):
             )
         doctor_id = request.data.get('doctor')
         urgency = request.data.get('urgency', 'normal')
-        is_appointment = request.data.get('is_appointment', False)
         guest_name = request.data.get('guest_name', '')
         patient_id = request.data.get('patient', None)
         appointment_id = request.data.get('appointment', None)
@@ -130,7 +128,6 @@ class IssueTokenView(APIView):
             appointment=appointment,
             token_number=token_number,
             urgency=urgency,
-            is_appointment=is_appointment,
             status='waiting',
         )
         token.priority_score = calculate_priority_score(token)

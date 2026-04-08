@@ -74,7 +74,6 @@ class QueueConsumer(AsyncWebsocketConsumer):
                     'priority_score': token.priority_score,
                     'status': token.status,
                     'ect_minutes': calculate_ect(index + 1, doctor),
-                    'is_appointment': token.is_appointment,
                     'appointment_id': token.appointment.id if token.appointment else None,
                 })
             return result
