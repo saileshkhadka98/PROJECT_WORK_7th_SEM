@@ -41,9 +41,10 @@ INSTALLED_APPS = [
 
     #Third-party apps
     'rest_framework',
-    'rest_framework.authtoken',
+    'rest_framework_simplejwt',
     'corsheaders',
     'channels',
+    'drf_spectacular',
 
     #Our apps
     'accounts',
@@ -170,4 +171,43 @@ CHANNEL_LAYERS = {
     'default': {
         'BACKEND': 'channels.layers.InMemoryChannelLayer'
     }
+}
+
+# DRF Spectacular settings
+
+REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Smart Clinic Management System API',
+    'DESCRIPTION': '''
+        API documentation for Smart Clinic Management System.
+        
+        A web-based clinic management system with:
+        - Priority-based queue management
+        - Real-time WebSocket updates
+        - Online appointment booking
+        - Digital prescription management
+        
+        Developed by:
+        - Armik Gurung (79011966)
+        - Sailesh Khadka (79011982)
+        - Manish Thapa Magar (79011976)
+        
+        Soch College of IT, Tribhuvan University
+        BSc. CSIT 7th Semester, 2026
+    ''',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'TAGS': [
+        {'name': 'Authentication', 'description': 'User registration, login and profile'},
+        {'name': 'Appointments', 'description': 'Appointment booking and management'},
+        {'name': 'Queue', 'description': 'Queue token management'},
+        {'name': 'Medical', 'description': 'Prescription management'},
+    ],
 }
