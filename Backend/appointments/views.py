@@ -1,11 +1,19 @@
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema 
 from .models import TimeSlot, Appointment
 from .serializers import TimeSlotSerializer, AppointmentSerializer
 
 
 class AvailableSlotView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Appointments'],
+        summary='Get available slots',
+        description='Returns all available time slots for a specific doctor.',
+    )
+
     def get(self, request, doctor_id):
         slots = TimeSlot.objects.filter(
             doctor_id=doctor_id,
@@ -16,6 +24,13 @@ class AvailableSlotView(APIView):
 
 
 class BookAppointmentView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Appointments'],
+        summary='Book appointment',
+        description='Books an appointment for the authenticated patient.',
+    )
+
     def post(self, request):
         try:
             patient = request.user.patient_profile
@@ -63,6 +78,13 @@ class BookAppointmentView(APIView):
 
 
 class PatientAppointmentView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Appointments'],
+        summary='Get patient appointments',
+        description='Returns all appointments for the authenticated patient.',
+    )
+
     def get(self, request):
         try:
             patient = request.user.patient_profile
@@ -79,6 +101,13 @@ class PatientAppointmentView(APIView):
 
 
 class DoctorAppointmentView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Appointments'],
+        summary='Get doctor appointments',
+        description='Returns pending and confirmed appointments for the authenticated doctor.',
+    )
+
     def get(self, request):
         try:
             doctor = request.user.doctor_profile
@@ -96,6 +125,13 @@ class DoctorAppointmentView(APIView):
 
 
 class CancelAppointmentView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Appointments'],
+        summary='Cancel appointment',
+        description='Cancels a specific appointment for the authenticated patient.',
+    )
+    
     def put(self, request, appointment_id):
         try:
             patient = request.user.patient_profile

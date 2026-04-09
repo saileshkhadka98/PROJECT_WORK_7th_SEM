@@ -1,6 +1,7 @@
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema  # ← NEW
 from .models import Prescription
 from .serializers import PrescriptionSerializer
 from accounts.models import Doctor, Patient
@@ -8,6 +9,17 @@ from appointments.models import Appointment
 
 
 class WritePrescriptionView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Medical'],
+        summary='Write prescription',
+        description='''
+            Creates a digital prescription.
+            Accepts either appointment_id or patient_id.
+            Supports both appointment and walk-in patients with accounts.
+        ''',
+    )
+
     def post(self, request):
         try:
             doctor = request.user.doctor_profile
@@ -80,6 +92,13 @@ class WritePrescriptionView(APIView):
 
 
 class PatientPrescriptionView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Medical'],
+        summary='Get patient prescriptions',
+        description='Returns all prescriptions for the authenticated patient.',
+    )
+
     def get(self, request):
         try:
             patient = request.user.patient_profile
@@ -99,6 +118,13 @@ class PatientPrescriptionView(APIView):
 
 
 class DoctorPrescriptionView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Medical'],
+        summary='Get doctor prescriptions',
+        description='Returns all prescriptions written by the authenticated doctor.',
+    )
+    
     def get(self, request):
         try:
             doctor = request.user.doctor_profile

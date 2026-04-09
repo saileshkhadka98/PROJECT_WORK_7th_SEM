@@ -4,12 +4,19 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
+from drf_spectacular.utils import extend_schema, OpenApiParameter
 from .serializers import RegisterSerializer, DoctorSerializer
 from .models import Patient, Doctor
 
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='Register new patient',
+        description='Creates a new patient account. Only patient role is allowed.',
+    )
 
     def post(self, request):
         if request.data.get('role', 'patient') != 'patient':
@@ -44,6 +51,12 @@ class RegisterView(APIView):
 class LoginView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='Login user',
+        description='Authenticates user and returns JWT access and refresh tokens.',
+    )
+
     def post(self, request):
         username = request.data.get('username')
         password = request.data.get('password')
@@ -64,6 +77,13 @@ class LoginView(APIView):
 
 
 class MeView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='Get current user',
+        description='Returns authenticated user profile information.',
+    )
+
     def get(self, request):
         user = request.user
         return Response({
@@ -75,6 +95,13 @@ class MeView(APIView):
 
 
 class DoctorListView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='List all doctors',
+        description='Returns a list of all doctors with their details.',
+    )
+
     def get(self, request):
         doctors = Doctor.objects.all()
         serializer = DoctorSerializer(doctors, many=True)
@@ -82,6 +109,13 @@ class DoctorListView(APIView):
 
 
 class DoctorDetailView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='Get doctor detail',
+        description='Returns details of a specific doctor by ID.',
+    )
+
     def get(self, request, doctor_id):
         try:
             doctor = Doctor.objects.get(id=doctor_id)
@@ -95,6 +129,13 @@ class DoctorDetailView(APIView):
 
 
 class DoctorAvailabilityView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='Update doctor availability',
+        description='Allows doctor to toggle their availability status.',
+    )
+
     def put(self, request):
         try:
             doctor = request.user.doctor_profile
@@ -119,6 +160,21 @@ class DoctorAvailabilityView(APIView):
 
 
 class PatientSearchView(APIView):
+
+    @extend_schema(  # ← NEW
+        tags=['Authentication'],
+        summary='Search patient by username',
+        description='Searches for a registered patient by username.',
+        parameters=[
+            OpenApiParameter(
+                name='username',
+                description='Patient username to search',
+                required=True,
+                type=str,
+            )
+        ]
+    )
+
     def get(self, request):
         username = request.query_params.get('username')
         if not username:

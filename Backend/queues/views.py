@@ -4,12 +4,12 @@ from rest_framework.views import APIView
 from django.utils.timezone import now
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
+from drf_spectacular.utils import extend_schema
 from .models import Token
 from .serializers import TokenSerializer
 from .utils import calculate_priority_score, calculate_ect
 from accounts.models import Doctor, Patient
 from appointments.models import Appointment
-
 
 def get_queue_data(doctor):
     tokens = Token.objects.filter(
@@ -41,7 +41,6 @@ def get_queue_data(doctor):
         })
     return result
 
-
 def broadcast_queue_update(doctor):
     channel_layer = get_channel_layer()
     queue_data = get_queue_data(doctor)
@@ -53,22 +52,31 @@ def broadcast_queue_update(doctor):
         }
     )
 
-# --- ADD THIS NEW FUNCTION HERE ---
 def broadcast_patient_notification(token):
     """Notify specific patient that a token has been issued/updated"""
-    if token.patient:
+    if token.patient and hasattr(token.patient, 'user'):
         channel_layer = get_channel_layer()
         patient_username = token.patient.user.username
         async_to_sync(channel_layer.group_send)(
             f"notify_{patient_username}",
             {
-                "type": "token_notification", # Matches Consumer method
+                "type": "token_notification",
                 "message": "TOKEN_ISSUED"
             }
         )    
 
-
 class IssueTokenView(APIView):
+    @extend_schema(
+        tags=['Queue'],
+        summary='Issue queue token',
+        description='''
+            Issues a new queue token for a patient.
+            Automatically links token to patient account if username matches.
+            Token numbers reset daily starting from T-001.
+            Priority score: Score = Wait_Time + Urgency_Weight
+            Emergency=60, Normal=30, Routine=0
+        ''',
+    )
     def post(self, request):
         try:
             request.user.receptionist_profile
@@ -101,9 +109,7 @@ class IssueTokenView(APIView):
         appointment = None
         if appointment_id:
             try:
-                appointment = Appointment.objects.get(
-                    id=appointment_id
-                )
+                appointment = Appointment.objects.get(id=appointment_id)
             except Appointment.DoesNotExist:
                 pass
 
@@ -114,9 +120,7 @@ class IssueTokenView(APIView):
         ).order_by('-id').first()
 
         try:
-            last_number = int(
-                last_token.token_number.split('-')[1]
-            ) if last_token else 0
+            last_number = int(last_token.token_number.split('-')[1]) if last_token else 0
             token_number = f"T-{last_number + 1:03d}"
         except (ValueError, IndexError):
             token_number = "T-001"
@@ -134,16 +138,17 @@ class IssueTokenView(APIView):
         token.save()
 
         broadcast_queue_update(doctor)
-        broadcast_patient_notification(token) # Notify patient of new token
+        broadcast_patient_notification(token)
 
         serializer = TokenSerializer(token)
-        return Response(
-            serializer.data,
-            status=status.HTTP_201_CREATED
-        )
-
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 class QueueStatusView(APIView):
+    @extend_schema(
+        tags=['Queue'],
+        summary='Get queue status',
+        description='Returns current queue for a doctor with priority scores and ECT.',
+    )
     def get(self, request, doctor_id):
         try:
             doctor = Doctor.objects.get(id=doctor_id)
@@ -152,6 +157,7 @@ class QueueStatusView(APIView):
                 {'error': 'Doctor not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+        
         tokens = Token.objects.filter(
             doctor=doctor,
             status__in=['waiting', 'serving']
@@ -169,8 +175,12 @@ class QueueStatusView(APIView):
         serializer = TokenSerializer(tokens, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-
 class CallNextView(APIView):
+    @extend_schema(
+        tags=['Queue'],
+        summary='Call next patient',
+        description='Marks current serving token as completed and promotes next waiting token.',
+    )
     def post(self, request):
         try:
             request.user.receptionist_profile
@@ -187,10 +197,8 @@ class CallNextView(APIView):
                 {'error': 'Doctor not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
-        current = Token.objects.filter(
-            doctor=doctor,
-            status='serving'
-        ).first()
+        
+        current = Token.objects.filter(doctor=doctor, status='serving').first()
         if current:
             current.status = 'completed'
             current.save()
@@ -205,66 +213,56 @@ class CallNextView(APIView):
             next_token.save()
 
             broadcast_queue_update(doctor)
-
             serializer = TokenSerializer(next_token)
-            return Response(
-                serializer.data,
-                status=status.HTTP_200_OK
-            )
+            return Response(serializer.data, status=status.HTTP_200_OK)
 
         broadcast_queue_update(doctor)
-
-        return Response(
-            {'message': 'No patients in queue'},
-            status=status.HTTP_200_OK
-        )
-
+        return Response({'message': 'No patients in queue'}, status=status.HTTP_200_OK)
 
 class CancelTokenView(APIView):
+    @extend_schema(
+        tags=['Queue'],
+        summary='Cancel token',
+        description='Cancels an active queue token for the authenticated patient.',
+    )
     def put(self, request, token_id):
-        # 1. Get the Token
         try:
             token = Token.objects.get(id=token_id)
         except Token.DoesNotExist:
             return Response({'error': 'Token not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        # 2. Check Permissions
         user = request.user
-        is_receptionist = getattr(user, 'role', '') == 'receptionist'
-        
-        # Check if the user is the patient who owns the token
-        is_owner = False
-        if hasattr(user, 'patient_profile') and token.patient == user.patient_profile:
-            is_owner = True
+        is_receptionist = hasattr(user, 'receptionist_profile')
+        is_owner = hasattr(user, 'patient_profile') and token.patient == user.patient_profile
 
-        # If neither a receptionist nor the owner, block them
         if not (is_receptionist or is_owner):
             return Response(
                 {'error': 'You do not have permission to cancel this token'}, 
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # 3. Status Logic
         if token.status == 'completed':
             return Response({'error': 'Cannot cancel a completed token'}, status=status.HTTP_400_BAD_REQUEST)
         
         if token.status == 'cancelled':
             return Response({'message': 'Token is already cancelled'}, status=status.HTTP_200_OK)
 
-        # 4. Perform Update
         token.status = 'cancelled'
         token.save()
 
-        # 5. Broadcast (WebSocket)
         try:
             broadcast_queue_update(token.doctor)
         except NameError:
-            pass # Handle if broadcast function isn't imported
+            pass
 
         return Response({'message': 'Token cancelled successfully'}, status=status.HTTP_200_OK)
 
-
 class PatientTokenView(APIView):
+    @extend_schema(
+        tags=['Queue'],
+        summary='Get patient active token',
+        description='Returns the active queue token for the authenticated patient.',
+    )
     def get(self, request):
         try:
             patient = request.user.patient_profile
@@ -273,17 +271,14 @@ class PatientTokenView(APIView):
                 {'error': 'Patient profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+        
         token = Token.objects.filter(
             patient=patient,
             status__in=['waiting', 'serving']
         ).order_by('-issued_at').first()
+        
         if token:
             serializer = TokenSerializer(token)
-            return Response(
-                serializer.data,
-                status=status.HTTP_200_OK
-            )
-        return Response(
-            {'message': 'No active token found'},
-            status=status.HTTP_200_OK
-        )
+            return Response(serializer.data, status=status.HTTP_200_OK)
+            
+        return Response({'message': 'No active token found'}, status=status.HTTP_200_OK)
