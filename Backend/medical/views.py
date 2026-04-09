@@ -18,6 +18,7 @@ class WritePrescriptionView(APIView):
             Accepts either appointment_id or patient_id.
             Supports both appointment and walk-in patients with accounts.
         ''',
+      request=PrescriptionSerializer,
     )
 
     def post(self, request):
@@ -124,7 +125,7 @@ class DoctorPrescriptionView(APIView):
         summary='Get doctor prescriptions',
         description='Returns all prescriptions written by the authenticated doctor.',
     )
-    
+
     def get(self, request):
         try:
             doctor = request.user.doctor_profile

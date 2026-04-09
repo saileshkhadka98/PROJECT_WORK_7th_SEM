@@ -37,6 +37,17 @@ class AppointmentSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('status', 'created_at')
 
+    # --- ADD THIS VALIDATION METHOD ---
+    def validate(self, data):
+        time_slot = data.get('time_slot')
+        
+        # If the slot is already booked and NOT cancelled, block the new booking
+        if Appointment.objects.filter(time_slot=time_slot, status__in=['confirmed', 'pending']).exists():
+            raise serializers.ValidationError({
+                "time_slot": "This slot is currently occupied by an active appointment."
+            })
+        return data    
+
     def get_doctor_name(self, obj):
         return f"Dr. {obj.doctor.user.username}"
 

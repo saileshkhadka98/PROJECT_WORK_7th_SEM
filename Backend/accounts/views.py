@@ -5,7 +5,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from drf_spectacular.utils import extend_schema, OpenApiParameter
-from .serializers import RegisterSerializer, DoctorSerializer
+from .serializers import RegisterSerializer, DoctorSerializer, LoginSerializer
 from .models import Patient, Doctor
 
 
@@ -16,6 +16,7 @@ class RegisterView(APIView):
         tags=['Authentication'],
         summary='Register new patient',
         description='Creates a new patient account. Only patient role is allowed.',
+        request=RegisterSerializer,
     )
 
     def post(self, request):
@@ -55,6 +56,7 @@ class LoginView(APIView):
         tags=['Authentication'],
         summary='Login user',
         description='Authenticates user and returns JWT access and refresh tokens.',
+        request= LoginSerializer,
     )
 
     def post(self, request):
@@ -134,6 +136,15 @@ class DoctorAvailabilityView(APIView):
         tags=['Authentication'],
         summary='Update doctor availability',
         description='Allows doctor to toggle their availability status.',
+        request={
+            'application/json': {
+                'type': 'object',
+                'properties': {
+                    'is_available': {'type': 'boolean'}
+                },
+                'required': ['is_available']
+            }
+      }     
     )
 
     def put(self, request):
@@ -144,6 +155,7 @@ class DoctorAvailabilityView(APIView):
                 {'error': 'Doctor profile not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+        
         is_available = request.data.get('is_available')
         if is_available is None:
             return Response(
