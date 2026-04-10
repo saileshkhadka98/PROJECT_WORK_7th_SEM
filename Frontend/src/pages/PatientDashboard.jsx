@@ -63,12 +63,17 @@ useEffect(() => {
   const fetchData = async () => {
     try {
       const tokenRes = await API.get("/queues/my-token/");
-      if (tokenRes.data.token_number) {
+      if (tokenRes.data && tokenRes.data.token_number) {
         setToken(tokenRes.data);
         setDoctorId(tokenRes.data.doctor);
       }
+      else {
+        setToken(null); // Clear token if response is empty or invalid
+        setDoctorId(null);
+      }
     } catch (err) {
       console.error(err);
+      setToken(null); // Clear token on error to avoid stale data
     }
     try {
       const aptRes = await API.get("/appointments/patient-appointments/");
@@ -116,6 +121,27 @@ useEffect(() => {
       // Keep the error alert just in case something actually goes wrong
       alert("Could not cancel the token."); 
     }
+  };
+
+  // --- NEW CANCEL APPOINTMENT FUNCTION ---
+  const handleCancelAppointment = async (appointment_id) => {
+  // 1. Confirm with the patient
+    if (!window.confirm("Are you sure you want to cancel this appointment?")) {
+      return;
+    }
+
+    try {
+        // 2. Call your Cancel View (Check if your URL matches /appointments/cancel/id/)
+      await API.put(`/appointments/cancel/${appointment_id}/`);
+    
+      // 3. Update the UI instantly by re-fetching data
+      fetchData(); 
+    
+     // No alert needed, the UI will change automatically!
+   } catch (err) {
+     console.error("Cancellation Error:", err);
+     alert("Could not cancel the appointment. Please try again.");
+   }
   };
 
   const handleLogout = () => {
@@ -357,16 +383,28 @@ useEffect(() => {
                           📅 {new Date(apt.created_at).toLocaleDateString()}
                         </p>
                       </div>
-                      <span
-                        className={`px-4 py-1 rounded-full text-sm font-semibold capitalize
-                                                ${apt.status === "confirmed" ? "bg-green-100 text-green-700" : ""}
-                                                ${apt.status === "pending" ? "bg-yellow-100 text-yellow-700" : ""}
-                                                ${apt.status === "cancelled" ? "bg-red-100 text-red-700" : ""}
-                                                ${apt.status === "completed" ? "bg-blue-100 text-blue-700" : ""}
-                                            `}
-                      >
-                        {apt.status}
-                      </span>
+                      <div className="flex flex-col items-end gap-3">
+                        <span
+                          className={`px-4 py-1 rounded-full text-sm font-semibold capitalize
+                            ${apt.status === "confirmed" ? "bg-green-100 text-green-700" : ""}
+                            ${apt.status === "pending" ? "bg-yellow-100 text-yellow-700" : ""}
+                            ${apt.status === "cancelled" ? "bg-red-100 text-red-700" : ""}
+                            ${apt.status === "completed" ? "bg-blue-100 text-blue-700" : ""}
+                         `}
+                        >
+                          {apt.status}
+                        </span>
+
+                        {(apt.status === "pending" || apt.status === "confirmed") && (
+                          <button
+                            onClick={() => handleCancelAppointment(apt.id)}
+                            className="text-[10px] uppercase tracking-wider font-bold text-red-600 hover:bg-red-100 border border-red-200 px-3 py-1 rounded-lg transition-all"
+                          >
+                            Cancel Appointment
+                          </button>
+                        )}
+                      </div>
+
                     </div>
                   </div>
                 ))}
