@@ -6,6 +6,7 @@ import useQueueSocket from '../services/useQueueSocket'
 function ReceptionistDashboard() {
     const navigate = useNavigate()
     const username = localStorage.getItem('username')
+
     const [doctors, setDoctors] = useState([])
     const [selectedDoctor, setSelectedDoctor] = useState(null)
     const [loading, setLoading] = useState(true)
@@ -13,16 +14,18 @@ function ReceptionistDashboard() {
     const [profile, setProfile] = useState(null)
     const [showProfile, setShowProfile] = useState(false)
     const [showIssueToken, setShowIssueToken] = useState(false)
+
     const [tokenForm, setTokenForm] = useState({
         guest_name: '',
         doctor: '',
         urgency: 'normal',
-        is_appointment: false,
     })
+
     const [patientSearch, setPatientSearch] = useState('')
     const [patientId, setPatientId] = useState(null)
     const [searchMessage, setSearchMessage] = useState('')
     const [message, setMessage] = useState('')
+
     const profileRef = useRef(null)
     const selectedDoctorRef = useRef(null)
 
@@ -38,6 +41,7 @@ function ReceptionistDashboard() {
                 setShowProfile(false)
             }
         }
+
         document.addEventListener('mousedown', handleClickOutside)
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
@@ -46,40 +50,53 @@ function ReceptionistDashboard() {
         try {
             const doctorRes = await API.get('/auth/doctors-list/')
             setDoctors(doctorRes.data)
+
             if (doctorRes.data.length > 0) {
                 const first = doctorRes.data[0]
                 setSelectedDoctor(first)
                 selectedDoctorRef.current = first
-                setTokenForm(prev => ({
+
+                setTokenForm((prev) => ({
                     ...prev,
-                    doctor: String(first.id)
+                    doctor: String(first.id),
                 }))
             }
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error(err)
+        }
+
         try {
             const profileRes = await API.get('/auth/me/')
             setProfile(profileRes.data)
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error(err)
+        }
+
         setLoading(false)
     }
 
     const handleDoctorSelect = (doctor) => {
+        setSelectedDoctor(null)
         setSelectedDoctor(doctor)
         selectedDoctorRef.current = doctor
-        setTokenForm(prev => ({ ...prev, doctor: String(doctor.id) }))
+
+        setTokenForm((prev) => ({
+            ...prev,
+            doctor: String(doctor.id),
+        }))
     }
 
     const handlePatientSearch = async (username) => {
         setPatientSearch(username)
+
         if (!username) {
             setPatientId(null)
             setSearchMessage('')
             return
         }
+
         try {
-            const res = await API.get(
-                `/auth/patient-search/?username=${username}`
-            )
+            const res = await API.get(`/auth/patient-search/?username=${username}`)
             setPatientId(res.data.id)
             setSearchMessage(`✅ Found: ${res.data.username}`)
         } catch (err) {
@@ -90,46 +107,69 @@ function ReceptionistDashboard() {
 
     const handleIssueToken = async (e) => {
         e.preventDefault()
+
         if (!tokenForm.guest_name || !tokenForm.doctor) {
             setMessage('Please fill all required fields ❌')
             setTimeout(() => setMessage(''), 3000)
             return
         }
+
         try {
             await API.post('/queues/issue/', {
                 guest_name: tokenForm.guest_name,
                 doctor: Number(tokenForm.doctor),
                 urgency: tokenForm.urgency,
-                is_appointment: tokenForm.is_appointment,
                 patient: patientId || null,
             })
+
             setMessage('Token issued successfully! ✅')
             setShowIssueToken(false)
-            setTokenForm(prev => ({
+
+            setTokenForm((prev) => ({
                 ...prev,
                 guest_name: '',
                 urgency: 'normal',
-                is_appointment: false,
             }))
+
             setPatientSearch('')
             setPatientId(null)
             setSearchMessage('')
         } catch (err) {
             setMessage('Failed to issue token ❌')
         }
+
         setTimeout(() => setMessage(''), 3000)
     }
 
     const handleCallNext = async () => {
         if (!selectedDoctorRef.current) return
+
         try {
             await API.post('/queues/call-next/', {
-                doctor: selectedDoctorRef.current.id
+                doctor: selectedDoctorRef.current.id,
             })
             setMessage('Next patient called! ✅')
         } catch (err) {
             setMessage('Failed to call next ❌')
         }
+
+        setTimeout(() => setMessage(''), 3000)
+    }
+
+    const handleCancelToken = async (tokenId) => {
+        const confirmCancel = window.confirm(
+            'Are you sure you want to cancel this token? 🗑️'
+        )
+        if (!confirmCancel) return
+
+        try {
+            await API.put(`/queues/cancel/${tokenId}/`)
+            setMessage('Token cancelled successfully! ✅')
+        } catch (err) {
+            console.error('Cancellation error:', err)
+            setMessage('Failed to cancel token ❌')
+        }
+
         setTimeout(() => setMessage(''), 3000)
     }
 
@@ -151,27 +191,38 @@ function ReceptionistDashboard() {
 
     return (
         <div className="min-h-screen bg-gray-50 flex">
-
             {/* Sidebar */}
             <div className="w-64 bg-purple-900 text-white flex flex-col min-h-screen fixed">
                 <div className="p-6 border-b border-purple-800">
                     <h1 className="text-xl font-bold">Smart Clinic</h1>
-                    <p className="text-purple-400 text-sm mt-1">Receptionist Portal</p>
+                    <p className="text-purple-400 text-sm mt-1">
+                        Receptionist Portal
+                    </p>
                 </div>
 
                 <nav className="flex-1 p-4 space-y-2">
                     <button
                         onClick={() => setActiveTab('queue')}
-                        className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 ${activeTab === 'queue' ? 'bg-purple-700 text-white' : 'text-purple-300 hover:bg-purple-800'}`}
+                        className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 ${
+                            activeTab === 'queue'
+                                ? 'bg-purple-700 text-white'
+                                : 'text-purple-300 hover:bg-purple-800'
+                        }`}
                     >
                         Queue Management
                     </button>
+
                     <button
                         onClick={() => setActiveTab('doctors')}
-                        className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 ${activeTab === 'doctors' ? 'bg-purple-700 text-white' : 'text-purple-300 hover:bg-purple-800'}`}
+                        className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 ${
+                            activeTab === 'doctors'
+                                ? 'bg-purple-700 text-white'
+                                : 'text-purple-300 hover:bg-purple-800'
+                        }`}
                     >
                         Doctors
                     </button>
+
                     <button
                         onClick={() => setShowIssueToken(true)}
                         className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-purple-300 hover:bg-purple-800 mt-4"
@@ -181,7 +232,10 @@ function ReceptionistDashboard() {
                 </nav>
 
                 {/* Profile Button */}
-                <div className="p-4 border-t border-purple-800 relative" ref={profileRef}>
+                <div
+                    className="p-4 border-t border-purple-800 relative"
+                    ref={profileRef}
+                >
                     {showProfile && (
                         <div className="absolute bottom-20 left-4 right-4 bg-white rounded-xl shadow-xl overflow-hidden z-50">
                             <div className="bg-purple-800 p-4 flex items-center gap-3">
@@ -189,20 +243,31 @@ function ReceptionistDashboard() {
                                     {username ? username[0].toUpperCase() : 'R'}
                                 </div>
                                 <div>
-                                    <p className="text-white font-bold text-sm">{profile?.username}</p>
-                                    <p className="text-purple-300 text-xs capitalize">{profile?.role}</p>
+                                    <p className="text-white font-bold text-sm">
+                                        {profile?.username}
+                                    </p>
+                                    <p className="text-purple-300 text-xs capitalize">
+                                        {profile?.role}
+                                    </p>
                                 </div>
                             </div>
+
                             <div className="p-3 space-y-2">
                                 <div className="flex items-center gap-2 text-gray-600 text-sm">
                                     <span>📧</span>
-                                    <span className="truncate">{profile?.email}</span>
+                                    <span className="truncate">
+                                        {profile?.email}
+                                    </span>
                                 </div>
+
                                 <div className="flex items-center gap-2 text-gray-600 text-sm">
                                     <span>👤</span>
-                                    <span className="capitalize">{profile?.role}</span>
+                                    <span className="capitalize">
+                                        {profile?.role}
+                                    </span>
                                 </div>
                             </div>
+
                             <div className="border-t border-gray-100 p-2">
                                 <button
                                     onClick={handleLogout}
@@ -213,6 +278,7 @@ function ReceptionistDashboard() {
                             </div>
                         </div>
                     )}
+
                     <button
                         onClick={() => setShowProfile(!showProfile)}
                         className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-purple-800 transition"
@@ -220,9 +286,14 @@ function ReceptionistDashboard() {
                         <div className="w-9 h-9 bg-purple-600 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0">
                             {username ? username[0].toUpperCase() : 'R'}
                         </div>
+
                         <div className="text-left overflow-hidden">
-                            <p className="text-white font-semibold text-sm truncate">{username}</p>
-                            <p className="text-purple-400 text-xs">Receptionist</p>
+                            <p className="text-white font-semibold text-sm truncate">
+                                {username}
+                            </p>
+                            <p className="text-purple-400 text-xs">
+                                Receptionist
+                            </p>
                         </div>
                     </button>
                 </div>
@@ -230,7 +301,6 @@ function ReceptionistDashboard() {
 
             {/* Main Content */}
             <div className="ml-64 flex-1 p-8">
-
                 {/* Header */}
                 <div className="mb-4">
                     <h2 className="text-2xl font-bold text-gray-800">
@@ -242,16 +312,30 @@ function ReceptionistDashboard() {
                 </div>
 
                 {/* Connection Status */}
-                <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-6
-                    ${connected ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}
-                `}>
-                    <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`}></span>
+                <div
+                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-6 ${
+                        connected
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-red-100 text-red-700'
+                    }`}
+                >
+                    <span
+                        className={`w-2 h-2 rounded-full ${
+                            connected ? 'bg-green-500' : 'bg-red-500'
+                        }`}
+                    ></span>
                     {connected ? 'Live Connected' : 'Reconnecting...'}
                 </div>
 
                 {/* Message Banner */}
                 {message && (
-                    <div className={`p-4 rounded-xl mb-6 font-semibold ${message.includes('✅') ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                    <div
+                        className={`p-4 rounded-xl mb-6 font-semibold ${
+                            message.includes('✅')
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-red-100 text-red-700'
+                        }`}
+                    >
                         {message}
                     </div>
                 )}
@@ -261,7 +345,9 @@ function ReceptionistDashboard() {
                     <div className="bg-purple-50 rounded-xl shadow-sm p-6 border-l-4 border-purple-500">
                         <div className="flex justify-between items-center">
                             <div>
-                                <p className="text-gray-500 text-sm">Total Doctors</p>
+                                <p className="text-gray-500 text-sm">
+                                    Total Doctors
+                                </p>
                                 <p className="text-3xl font-bold text-purple-800 mt-1">
                                     {doctors.length}
                                 </p>
@@ -269,21 +355,31 @@ function ReceptionistDashboard() {
                             <span className="text-4xl">🩺</span>
                         </div>
                     </div>
+
                     <div className="bg-green-50 rounded-xl shadow-sm p-6 border-l-4 border-green-500">
                         <div className="flex justify-between items-center">
                             <div>
-                                <p className="text-gray-500 text-sm">Available Doctors</p>
+                                <p className="text-gray-500 text-sm">
+                                    Available Doctors
+                                </p>
                                 <p className="text-3xl font-bold text-green-800 mt-1">
-                                    {doctors.filter(d => d.is_available).length}
+                                    {
+                                        doctors.filter(
+                                            (d) => d.is_available
+                                        ).length
+                                    }
                                 </p>
                             </div>
                             <span className="text-4xl">🟢</span>
                         </div>
                     </div>
+
                     <div className="bg-blue-50 rounded-xl shadow-sm p-6 border-l-4 border-blue-500">
                         <div className="flex justify-between items-center">
                             <div>
-                                <p className="text-gray-500 text-sm">In Queue</p>
+                                <p className="text-gray-500 text-sm">
+                                    In Queue
+                                </p>
                                 <p className="text-3xl font-bold text-blue-800 mt-1">
                                     {queueData.length}
                                 </p>
@@ -296,10 +392,12 @@ function ReceptionistDashboard() {
                 {/* Queue Tab */}
                 {activeTab === 'queue' && (
                     <div className="bg-white rounded-xl shadow-sm p-6">
+                        {/* Header */}
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="text-lg font-bold text-gray-800">
                                 Queue Management
                             </h3>
+
                             <button
                                 onClick={handleCallNext}
                                 className="bg-purple-700 text-white px-4 py-2 rounded-lg hover:bg-purple-800 transition font-semibold"
@@ -314,7 +412,11 @@ function ReceptionistDashboard() {
                                 <button
                                     key={doctor.id}
                                     onClick={() => handleDoctorSelect(doctor)}
-                                    className={`px-4 py-2 rounded-lg text-sm font-semibold transition ${selectedDoctor?.id === doctor.id ? 'bg-purple-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                                    className={`px-4 py-2 rounded-lg text-sm font-semibold transition ${
+                                        selectedDoctor?.id === doctor.id
+                                            ? 'bg-purple-700 text-white'
+                                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                    }`}
                                 >
                                     Dr. {doctor.username}
                                     {doctor.is_available ? ' 🟢' : ' 🔴'}
@@ -333,41 +435,67 @@ function ReceptionistDashboard() {
                         ) : (
                             <div className="space-y-4">
                                 {queueData.map((item, index) => (
-                                    <div key={item.id} className={`rounded-xl p-4 border-l-4 transition
-                                        ${item.status === 'serving' ? 'border-green-500 bg-green-50' : 'border-purple-200 bg-purple-50'}
-                                    `}>
+                                    <div
+                                        key={item.id}
+                                        className={`rounded-xl p-4 border-l-4 transition ${
+                                            item.status === 'serving'
+                                                ? 'border-green-500 bg-green-50'
+                                                : 'border-purple-200 bg-purple-50'
+                                        }`}
+                                    >
                                         <div className="flex justify-between items-center">
+                                            {/* Left */}
                                             <div>
                                                 <div className="flex items-center gap-2 mb-1">
                                                     <span className="bg-purple-800 text-white text-xs px-2 py-1 rounded-full font-bold">
                                                         #{index + 1}
                                                     </span>
+
                                                     <p className="font-bold text-gray-800 text-lg">
                                                         {item.token_number}
                                                     </p>
+
                                                     <p className="text-gray-600 text-sm">
                                                         {item.patient_name}
                                                     </p>
+
                                                     {item.status === 'serving' && (
                                                         <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full font-semibold">
                                                             Now Serving
                                                         </span>
                                                     )}
                                                 </div>
+
                                                 <p className="text-gray-500 text-sm">
                                                     ⏱️ ECT: {item.ect_minutes} minutes
                                                 </p>
+
                                                 <p className="text-gray-500 text-sm capitalize">
                                                     Urgency: {item.urgency}
                                                 </p>
                                             </div>
-                                            <span className={`px-4 py-1 rounded-full text-sm font-semibold
-                                                ${item.urgency === 'emergency' ? 'bg-red-100 text-red-700' : ''}
-                                                ${item.urgency === 'normal' ? 'bg-yellow-100 text-yellow-700' : ''}
-                                                ${item.urgency === 'routine' ? 'bg-gray-100 text-gray-700' : ''}
-                                            `}>
-                                                {item.urgency}
-                                            </span>
+
+                                            {/* Right */}
+                                            <div className="flex items-center gap-4">
+                                                <span
+                                                    className={`px-4 py-1 rounded-full text-sm font-semibold
+                                                        ${item.urgency === 'emergency' ? 'bg-red-100 text-red-700' : ''}
+                                                        ${item.urgency === 'normal' ? 'bg-yellow-100 text-yellow-700' : ''}
+                                                        ${item.urgency === 'routine' ? 'bg-gray-100 text-gray-700' : ''}
+                                                    `}
+                                                >
+                                                    {item.urgency}
+                                                </span>
+
+                                                <button
+                                                    onClick={() =>
+                                                        handleCancelToken(item.id)
+                                                    }
+                                                    className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-100 rounded-full transition-colors"
+                                                >
+                                                    🗑️
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                 ))}
@@ -375,7 +503,6 @@ function ReceptionistDashboard() {
                         )}
                     </div>
                 )}
-
                 {/* Doctors Tab */}
                 {activeTab === 'doctors' && (
                     <div className="bg-white rounded-xl shadow-sm p-6">
@@ -501,22 +628,6 @@ function ReceptionistDashboard() {
                                     <option value="emergency">Emergency</option>
                                 </select>
                             </div>
-                            <div className="mb-6">
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={tokenForm.is_appointment}
-                                        onChange={(e) => setTokenForm({
-                                            ...tokenForm,
-                                            is_appointment: e.target.checked
-                                        })}
-                                        className="w-4 h-4"
-                                    />
-                                    <span className="text-gray-700 text-sm font-semibold">
-                                        Has Appointment
-                                    </span>
-                                </label>
-                            </div>
                             <div className="flex gap-3">
                                 <button
                                     type="submit"
@@ -528,9 +639,14 @@ function ReceptionistDashboard() {
                                     type="button"
                                     onClick={() => {
                                         setShowIssueToken(false)
-                                        setPatientSearch('')
                                         setPatientId(null)
                                         setSearchMessage('')
+                                        setTokenForm(prev => ({
+                                            ...prev,
+                                            guest_name: '',
+                                            urgency: 'normal',
+                                            is_appointment: false,
+                                        }))
                                     }}
                                     className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300 transition font-semibold"
                                 >
@@ -540,11 +656,10 @@ function ReceptionistDashboard() {
                         </form>
                     </div>
                 </div>
-            )}
-
-        </div>
+            )}   
+     </div>
+    
     )
 }
 
 export default ReceptionistDashboard
-
