@@ -56,6 +56,14 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
+                <Route
+                    path="/write-prescription-walkin/:patientId"
+                    element={
+                        <ProtectedRoute allowedRole="doctor">
+                            <WritePrescriptionPage />
+                        </ProtectedRoute>
+                    }
+                />
             </Routes>
         </BrowserRouter>
     )

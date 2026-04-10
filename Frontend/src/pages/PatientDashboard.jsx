@@ -16,7 +16,8 @@ function PatientDashboard() {
   const [doctorId, setDoctorId] = useState(null);
   const profileRef = useRef(null);
 
-  const { queueData, connected } = useQueueSocket(doctorId);
+ // Connect using username and the 'notifications' type
+  const { queueData, connected } = useQueueSocket(username, 'notifications');
 
   useEffect(() => {
     fetchData();
@@ -32,11 +33,22 @@ function PatientDashboard() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Update token from queue data when doctorId is set
-  useEffect(() => {
-    if (queueData && token) {
-      const updatedToken = queueData.find((q) => q.id === token.id);
-      if (updatedToken) {
+  // Listen for the "Ping" from the server to auto-refresh
+useEffect(() => {
+  if (!queueData) return;
+
+  // 1. Handle Notifications (Refresh everything)
+  if (queueData.type === 'token_notification') {
+    console.log("Live Update Received: Fetching new data...");
+    fetchData();
+  } 
+  
+  // 2. Handle Standard Queue Updates (Smooth internal update)
+  else if (Array.isArray(queueData) && token) {
+    const updatedToken = queueData.find((q) => q.id === token.id);
+    if (updatedToken) {
+      // Only update if the data is actually different to avoid extra renders
+      if (updatedToken.status !== token.status || updatedToken.ect_minutes !== token.ect_minutes) {
         setToken((prev) => ({
           ...prev,
           ect_minutes: updatedToken.ect_minutes,
@@ -44,7 +56,9 @@ function PatientDashboard() {
         }));
       }
     }
-  }, [queueData]);
+  }
+  // IMPORTANT: Remove 'token' from dependencies to stop the loop!
+}, [queueData]);
 
   const fetchData = async () => {
     try {
@@ -75,6 +89,33 @@ function PatientDashboard() {
       console.error(err);
     }
     setLoading(false);
+  };
+
+  // --- NEW CANCEL TOKEN FUNCTION ---
+ const handleCancelToken = async (e) => {
+    if (e) e.stopPropagation();
+    if (!token || !token.id) return;
+
+    // 1. Ask for confirmation
+    if (!window.confirm("Are you sure you want to cancel your queue token?")) {
+      return; 
+    }
+
+    try {
+      // 2. Cancel on the backend
+      await API.put(`/queues/cancel/${token.id}/`);
+      
+      // 3. Update the UI instantly!
+      setToken(null); 
+      fetchData(); 
+      
+      // DELETED: alert("Token cancelled successfully.");
+      
+    } catch (err) {
+      console.error(err);
+      // Keep the error alert just in case something actually goes wrong
+      alert("Could not cancel the token."); 
+    }
   };
 
   const handleLogout = () => {
@@ -193,19 +234,19 @@ function PatientDashboard() {
           <p className="text-gray-500 mt-1">Here's your health summary</p>
         </div>
 
-        {/* Connection Status - only show if has token */}
-        {token && (
-          <div
-            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-6
-                        ${connected ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}
-                    `}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${connected ? "bg-green-500" : "bg-red-500"}`}
-            ></span>
-            {connected ? "Live Queue Updates" : "Reconnecting..."}
-          </div>
-        )}
+        {/* Connection Status - Always show for a "Live" feel */}
+        <div
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold mb-6 shadow-sm border
+                      ${connected 
+                        ? "bg-green-50 text-green-700 border-green-200" 
+                        : "bg-red-50 text-red-700 border-red-200"}
+                  `}
+        >
+          <span
+            className={`w-2.5 h-2.5 rounded-full ${connected ? "bg-green-500 animate-pulse" : "bg-red-500"}`}
+          ></span>
+          {connected ? "Live Connected" : "Reconnecting..."}
+        </div>
 
         {/* Stats Cards */}
         <div className="grid grid-cols-3 gap-6 mb-8">
@@ -235,7 +276,7 @@ function PatientDashboard() {
             <div className="flex justify-between items-center">
               <div>
                 <p className="text-gray-500 text-sm">Queue Status</p>
-                <p className="text-3xl font-bold text-purple-800 mt-1">
+                <p className="text-3xl font-bold text-purple-800 mt-1 capitalize">
                   {token ? token.status : "None"}
                 </p>
               </div>
@@ -245,9 +286,17 @@ function PatientDashboard() {
         </div>
 
         {/* Active Token Banner */}
-        {token && (
+        {token && token.status !== 'cancelled' && (
           <div className="bg-gradient-to-r from-blue-800 to-blue-600 text-white rounded-xl p-6 mb-8 shadow-md">
-            <h3 className="text-lg font-bold mb-4">🎫 Active Queue Token</h3>
+            <div className="flex justify-between items-start mb-4">
+               <h3 className="text-lg font-bold">🎫 Active Queue Token</h3>
+               <button 
+                onClick={handleCancelToken}
+                className="bg-red-500 hover:bg-red-600 text-white text-xs px-3 py-1 rounded-lg transition font-semibold"
+               >
+                 Cancel Token
+               </button>
+            </div>
             <div className="grid grid-cols-3 gap-4">
               <div className="bg-blue-700 rounded-lg p-4 text-center">
                 <p className="text-blue-200 text-xs mb-1">Token Number</p>
@@ -309,7 +358,7 @@ function PatientDashboard() {
                         </p>
                       </div>
                       <span
-                        className={`px-4 py-1 rounded-full text-sm font-semibold
+                        className={`px-4 py-1 rounded-full text-sm font-semibold capitalize
                                                 ${apt.status === "confirmed" ? "bg-green-100 text-green-700" : ""}
                                                 ${apt.status === "pending" ? "bg-yellow-100 text-yellow-700" : ""}
                                                 ${apt.status === "cancelled" ? "bg-red-100 text-red-700" : ""}
@@ -398,12 +447,13 @@ function PatientDashboard() {
                       {token.status}
                     </span>
                   </p>
-                  <p className="text-gray-600">
+                  <p className="text-gray-600 mb-6">
                     Est. Wait:{" "}
                     <span className="font-semibold text-blue-800">
                       {token.ect_minutes} minutes
                     </span>
                   </p>
+                  
                 </div>
               </div>
             ) : (
