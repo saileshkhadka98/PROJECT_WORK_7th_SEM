@@ -17,25 +17,31 @@ function LoginPage() {
   };
 
   // ...existing code...
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
+ const handleSubmit = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    setError('')
     try {
-      const response = await API.post("/auth/login/", formData);
-      localStorage.setItem("token", response.data.access);
-      localStorage.setItem("role", response.data.role);
-      localStorage.setItem("username", response.data.username);
-      const role = response.data.role;
-      if (role === "patient") navigate("/patient-dashboard");
-      else if (role === "doctor") navigate("/doctor-dashboard");
-      else if (role === "receptionist") navigate("/receptionist-dashboard");
+        const response = await API.post('/auth/login/', formData)
+        localStorage.setItem('token', response.data.access)
+        localStorage.setItem('role', response.data.role)
+        localStorage.setItem('username', response.data.username)
+        const role = response.data.role
+        if (role === 'patient') navigate('/patient-dashboard')
+        else if (role === 'doctor') navigate('/doctor-dashboard')
+        else if (role === 'receptionist') navigate('/receptionist-dashboard')
     } catch (err) {
-      setError("Invalid username or password");
+        if (err.response && err.response.data) {
+            const errors = err.response.data
+            const firstError = Object.values(errors)[0]
+            setError(Array.isArray(firstError) ? firstError[0] : firstError)
+        } else {
+            setError('Invalid username or password')
+        }
     } finally {
-      setLoading(false);
+        setLoading(false)
     }
-  };
+}
 
   return (
     <div className="min-h-screen bg-gray-100 flex items-center justify-center">
