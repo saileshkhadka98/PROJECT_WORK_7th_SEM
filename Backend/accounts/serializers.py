@@ -59,3 +59,7 @@ class DoctorSerializer(serializers.ModelSerializer):
     def get_username(self, obj):
         return obj.user.username
     
+class LoginSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    password = serializers.CharField(write_only=True)    
+    

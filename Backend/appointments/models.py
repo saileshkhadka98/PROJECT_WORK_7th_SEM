@@ -34,10 +34,10 @@ class Appointment(models.Model):
         on_delete=models.CASCADE,
         related_name='appointments'
     )
-    time_slot = models.OneToOneField(
+    time_slot = models.ForeignKey(
         TimeSlot,
         on_delete=models.CASCADE,
-        related_name='appointment'
+        related_name='appointments'
     )
     status = models.CharField(
         max_length=20,

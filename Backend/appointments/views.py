@@ -29,6 +29,7 @@ class BookAppointmentView(APIView):
         tags=['Appointments'],
         summary='Book appointment',
         description='Books an appointment for the authenticated patient.',
+        request=AppointmentSerializer,
     )
 
     def post(self, request):
@@ -54,6 +55,9 @@ class BookAppointmentView(APIView):
             )
 
         try:
+            # Clean up any cancelled appointments for this time slot to prevent stale data
+            Appointment.objects.filter(time_slot=time_slot, status='cancelled').delete()
+
             appointment = Appointment.objects.create(
                 patient=patient,
                 doctor=time_slot.doctor,
@@ -64,7 +68,8 @@ class BookAppointmentView(APIView):
             )
             time_slot.is_booked = True
             time_slot.save()
-        except Exception:
+        except Exception as e:
+            print(f"Booking Error: {e}") # Log the exact error for debugging
             return Response(
                 {'error': 'Slot already booked by another patient'},
                 status=status.HTTP_400_BAD_REQUEST
@@ -131,7 +136,7 @@ class CancelAppointmentView(APIView):
         summary='Cancel appointment',
         description='Cancels a specific appointment for the authenticated patient.',
     )
-    
+
     def put(self, request, appointment_id):
         try:
             patient = request.user.patient_profile
@@ -157,6 +162,11 @@ class CancelAppointmentView(APIView):
             )
         appointment.status = 'cancelled'
         appointment.save()
+
+        # Free up the time slot for other patients
+        appointment.time_slot.is_booked = False
+        appointment.time_slot.save()
+
         return Response(
             {'message': 'Appointment cancelled successfully'},
             status=status.HTTP_200_OK

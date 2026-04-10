@@ -6,7 +6,7 @@ from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 from drf_spectacular.utils import extend_schema
 from .models import Token
-from .serializers import TokenSerializer
+from .serializers import TokenSerializer, CallNextSerializer, TokenCreateSerializer
 from .utils import calculate_priority_score, calculate_ect
 from accounts.models import Doctor, Patient
 from appointments.models import Appointment
@@ -76,7 +76,10 @@ class IssueTokenView(APIView):
             Priority score: Score = Wait_Time + Urgency_Weight
             Emergency=60, Normal=30, Routine=0
         ''',
+        request=TokenCreateSerializer,
+        responses={201: TokenSerializer}
     )
+
     def post(self, request):
         try:
             request.user.receptionist_profile
@@ -148,6 +151,7 @@ class QueueStatusView(APIView):
         tags=['Queue'],
         summary='Get queue status',
         description='Returns current queue for a doctor with priority scores and ECT.',
+        responses={200: TokenSerializer(many=True)}, # Tells Swagger it's a list
     )
     def get(self, request, doctor_id):
         try:
@@ -180,6 +184,8 @@ class CallNextView(APIView):
         tags=['Queue'],
         summary='Call next patient',
         description='Marks current serving token as completed and promotes next waiting token.',
+        request=CallNextSerializer,
+        responses={200: TokenSerializer}
     )
     def post(self, request):
         try:
@@ -252,8 +258,9 @@ class CancelTokenView(APIView):
 
         try:
             broadcast_queue_update(token.doctor)
-        except NameError:
-            pass
+            broadcast_patient_notification(token)
+        except Exception as e:
+            print(f"Broadcast Error: {e}") # See exactly why it fails in your terminal
 
         return Response({'message': 'Token cancelled successfully'}, status=status.HTTP_200_OK)
 

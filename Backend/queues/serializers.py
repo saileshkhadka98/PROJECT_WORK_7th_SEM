@@ -46,3 +46,12 @@ class TokenSerializer(serializers.ModelSerializer):
             return calculate_ect(position, obj.doctor)
         except ValueError:
             return 0
+        
+class CallNextSerializer(serializers.Serializer):
+    doctor = serializers.IntegerField(help_text="The ID of the doctor calling the next patient.")        
+
+class TokenCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Token
+        # Removed 'appointment' to focus strictly on patient/guest, doctor, and urgency
+        fields = ('doctor', 'urgency', 'patient', 'guest_name')
