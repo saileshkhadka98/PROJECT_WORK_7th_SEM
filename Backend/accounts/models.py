@@ -31,6 +31,13 @@ class Patient(models.Model):
     date_of_birth = models.DateField(null=True, blank=True)
     blood_group = models.CharField(max_length=5, blank=True)
 
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.user.role != 'patient':
+            raise ValidationError(
+                f"User role must be 'patient', not '{self.user.role}'"
+            )
+
     def __str__(self):
         return f"{self.user.username} - Patient"
 
@@ -56,6 +63,13 @@ class Doctor(models.Model):
     is_available = models.BooleanField(default=False)
     phone = models.CharField(max_length=15, blank=True)
 
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.user.role != 'doctor':
+            raise ValidationError(
+                f"User role must be 'doctor', not '{self.user.role}'"
+            )
+
     def __str__(self):
         return f"Dr. {self.user.username} - {self.specialization}"
 
@@ -67,6 +81,13 @@ class Receptionist(models.Model):
         related_name='receptionist_profile'
     )
     phone = models.CharField(max_length=15, blank=True)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.user.role != 'receptionist':
+            raise ValidationError(
+                f"User role must be 'receptionist', not '{self.user.role}'"
+            )
 
     def __str__(self):
         return f"{self.user.username} - Receptionist"
