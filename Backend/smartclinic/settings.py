@@ -87,10 +87,15 @@ WSGI_APPLICATION = 'smartclinic.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
+# New (PostgreSQL):
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'smart_clinic',
+        'USER': 'postgres',
+        'PASSWORD': 'postgres123',  # your password
+        'HOST': 'localhost',
+        'PORT': '5432',
     }
 }
 
