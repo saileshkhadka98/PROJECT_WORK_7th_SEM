@@ -8,6 +8,7 @@ import ReceptionistDashboard from './pages/ReceptionistDashboard'
 import BookAppointmentPage from './pages/BookAppointmentPage'
 import WritePrescriptionPage from './pages/WritePrescriptionPage'
 import ProtectedRoute from './components/ProtectedRoute'
+import UpdatePrescriptionPage from './pages/UpdatePrescriptionPage'  // ← ADDED
 
 function App() {
     return (
@@ -64,6 +65,15 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
+                <Route
+                    path="/update-prescription/:prescriptionId"
+                    element={
+                        <ProtectedRoute allowedRole="doctor">
+                            <UpdatePrescriptionPage />
+                        </ProtectedRoute>
+                    }
+                />
+
             </Routes>
         </BrowserRouter>
     )
