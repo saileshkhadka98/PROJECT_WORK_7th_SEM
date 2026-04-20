@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../services/api";
 import useQueueSocket from "../services/useQueueSocket";
+import PrescriptionDetailModal from '../components/PrescriptionDetailModal';
 
 function PatientDashboard() {
   const navigate = useNavigate();
@@ -15,8 +16,14 @@ function PatientDashboard() {
   const [showProfile, setShowProfile] = useState(false);
   const [doctorId, setDoctorId] = useState(null);
   const profileRef = useRef(null);
+  const [selectedPrescription, setSelectedPrescription] = useState(null);
 
- // Connect using username and the 'notifications' type
+  // Filter States for Prescriptions
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [filteredPrescriptions, setFilteredPrescriptions] = useState([]);
+
+  // Connect using username and the 'notifications' type
   const { queueData, connected } = useQueueSocket(username, 'notifications');
 
   useEffect(() => {
@@ -33,32 +40,46 @@ function PatientDashboard() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Listen for the "Ping" from the server to auto-refresh
-useEffect(() => {
-  if (!queueData) return;
+  // Live update listener
+  useEffect(() => {
+    if (!queueData) return;
 
-  // 1. Handle Notifications (Refresh everything)
-  if (queueData.type === 'token_notification') {
-    console.log("Live Update Received: Fetching new data...");
-    fetchData();
-  } 
-  
-  // 2. Handle Standard Queue Updates (Smooth internal update)
-  else if (Array.isArray(queueData) && token) {
-    const updatedToken = queueData.find((q) => q.id === token.id);
-    if (updatedToken) {
-      // Only update if the data is actually different to avoid extra renders
-      if (updatedToken.status !== token.status || updatedToken.ect_minutes !== token.ect_minutes) {
-        setToken((prev) => ({
-          ...prev,
-          ect_minutes: updatedToken.ect_minutes,
-          status: updatedToken.status,
-        }));
+    if (queueData.type === 'token_notification') {
+      console.log("Live Update Received: Fetching new data...");
+      fetchData();
+    } 
+    
+    else if (Array.isArray(queueData) && token) {
+      const updatedToken = queueData.find((q) => q.id === token.id);
+      if (updatedToken) {
+        if (updatedToken.status !== token.status || updatedToken.ect_minutes !== token.ect_minutes) {
+          setToken((prev) => ({
+            ...prev,
+            ect_minutes: updatedToken.ect_minutes,
+            status: updatedToken.status,
+          }));
+        }
       }
     }
-  }
-  // IMPORTANT: Remove 'token' from dependencies to stop the loop!
-}, [queueData]);
+  }, [queueData]);
+
+  // Filter Logic for Prescriptions
+  useEffect(() => {
+    let result = [...prescriptions];
+
+    if (dateFrom) {
+      const fromDate = new Date(dateFrom);
+      fromDate.setHours(0, 0, 0, 0);
+      result = result.filter(p => new Date(p.issued_at) >= fromDate);
+    }
+
+    if (dateTo) {
+      const toDate = new Date(dateTo + 'T23:59:59');
+      result = result.filter(p => new Date(p.issued_at) <= toDate);
+    }
+
+    setFilteredPrescriptions(result);
+  }, [prescriptions, dateFrom, dateTo]);
 
   const fetchData = async () => {
     try {
@@ -66,14 +87,13 @@ useEffect(() => {
       if (tokenRes.data && tokenRes.data.token_number) {
         setToken(tokenRes.data);
         setDoctorId(tokenRes.data.doctor);
-      }
-      else {
-        setToken(null); // Clear token if response is empty or invalid
+      } else {
+        setToken(null);
         setDoctorId(null);
       }
     } catch (err) {
       console.error(err);
-      setToken(null); // Clear token on error to avoid stale data
+      setToken(null);
     }
     try {
       const aptRes = await API.get("/appointments/patient-appointments/");
@@ -96,52 +116,77 @@ useEffect(() => {
     setLoading(false);
   };
 
-  // --- NEW CANCEL TOKEN FUNCTION ---
- const handleCancelToken = async (e) => {
+  // Quick Filter Functions
+  const applyQuickFilter = (type) => {
+    const today = new Date();
+    let from = '';
+    let to = '';
+
+    switch (type) {
+      case '7days':
+        const sevenDaysAgo = new Date();
+        sevenDaysAgo.setDate(today.getDate() - 7);
+        from = sevenDaysAgo.toISOString().split('T')[0];
+        to = today.toISOString().split('T')[0];
+        break;
+      case '30days':
+        const thirtyDaysAgo = new Date();
+        thirtyDaysAgo.setDate(today.getDate() - 30);
+        from = thirtyDaysAgo.toISOString().split('T')[0];
+        to = today.toISOString().split('T')[0];
+        break;
+      case 'thisMonth':
+        const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+        from = firstDay.toISOString().split('T')[0];
+        to = today.toISOString().split('T')[0];
+        break;
+      case 'all':
+        from = '';
+        to = '';
+        break;
+      default:
+        return;
+    }
+
+    setDateFrom(from);
+    setDateTo(to);
+  };
+
+  const clearAllFilters = () => {
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const handleCancelToken = async (e) => {
     if (e) e.stopPropagation();
     if (!token || !token.id) return;
 
-    // 1. Ask for confirmation
     if (!window.confirm("Are you sure you want to cancel your queue token?")) {
       return; 
     }
 
     try {
-      // 2. Cancel on the backend
       await API.put(`/queues/cancel/${token.id}/`);
-      
-      // 3. Update the UI instantly!
       setToken(null); 
       fetchData(); 
-      
-      // DELETED: alert("Token cancelled successfully.");
-      
     } catch (err) {
       console.error(err);
-      // Keep the error alert just in case something actually goes wrong
       alert("Could not cancel the token."); 
     }
   };
 
-  // --- NEW CANCEL APPOINTMENT FUNCTION ---
   const handleCancelAppointment = async (appointment_id) => {
-  // 1. Confirm with the patient
     if (!window.confirm("Are you sure you want to cancel this appointment?")) {
       return;
     }
 
     try {
-        // 2. Call your Cancel View (Check if your URL matches /appointments/cancel/id/)
       await API.put(`/appointments/cancel/${appointment_id}/`);
-    
-      // 3. Update the UI instantly by re-fetching data
       fetchData(); 
-    
-     // No alert needed, the UI will change automatically!
-   } catch (err) {
-     console.error("Cancellation Error:", err);
-     alert("Could not cancel the appointment. Please try again.");
-   }
+    } catch (err) {
+      console.error("Cancellation Error:", err);
+      alert("Could not cancel the appointment. Please try again.");
+    }
   };
 
   const handleLogout = () => {
@@ -162,7 +207,7 @@ useEffect(() => {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
+      {/* Sidebar - UNCHANGED */}
       <div className="w-64 bg-blue-900 text-white flex flex-col min-h-screen fixed">
         <div className="p-6 border-b border-blue-700">
           <h1 className="text-xl font-bold">Smart Clinic</h1>
@@ -196,7 +241,6 @@ useEffect(() => {
           </button>
         </nav>
 
-        {/* Profile Button with Floating Popup */}
         <div className="p-4 border-t border-blue-700 relative" ref={profileRef}>
           {showProfile && (
             <div className="absolute bottom-20 left-4 right-4 bg-white rounded-xl shadow-xl overflow-hidden z-50">
@@ -252,7 +296,8 @@ useEffect(() => {
 
       {/* Main Content */}
       <div className="ml-64 flex-1 p-8">
-        {/* Header */}
+
+        {/* Header - UNCHANGED */}
         <div className="mb-4">
           <h2 className="text-2xl font-bold text-gray-800">
             Welcome back, {username}! 👋
@@ -260,7 +305,7 @@ useEffect(() => {
           <p className="text-gray-500 mt-1">Here's your health summary</p>
         </div>
 
-        {/* Connection Status - Always show for a "Live" feel */}
+        {/* Connection Status - UNCHANGED */}
         <div
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold mb-6 shadow-sm border
                       ${connected 
@@ -274,7 +319,7 @@ useEffect(() => {
           {connected ? "Live Connected" : "Reconnecting..."}
         </div>
 
-        {/* Stats Cards */}
+        {/* Stats Cards - UNCHANGED */}
         <div className="grid grid-cols-3 gap-6 mb-8">
           <div className="bg-blue-50 rounded-xl shadow-sm p-6 border-l-4 border-blue-500">
             <div className="flex justify-between items-center">
@@ -311,7 +356,7 @@ useEffect(() => {
           </div>
         </div>
 
-        {/* Active Token Banner */}
+        {/* Active Token Banner - UNCHANGED */}
         {token && token.status !== 'cancelled' && (
           <div className="bg-gradient-to-r from-blue-800 to-blue-600 text-white rounded-xl p-6 mb-8 shadow-md">
             <div className="flex justify-between items-start mb-4">
@@ -340,7 +385,7 @@ useEffect(() => {
           </div>
         )}
 
-        {/* Appointments Tab */}
+        {/* Appointments Tab - UNCHANGED */}
         {activeTab === "appointments" && (
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h3 className="text-lg font-bold text-gray-800 mb-6">
@@ -404,7 +449,6 @@ useEffect(() => {
                           </button>
                         )}
                       </div>
-
                     </div>
                   </div>
                 ))}
@@ -413,61 +457,134 @@ useEffect(() => {
           </div>
         )}
 
-        {/* Prescriptions Tab */}
+        {/* Prescriptions Tab - Minimal with Filters (No Patient Name) */}
         {activeTab === "prescriptions" && (
-          <div className="bg-white rounded-xl shadow-sm p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-6">
-              My Prescriptions
-            </h3>
-            {prescriptions.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-6xl mb-4">💊</p>
-                <p className="text-gray-500 text-lg font-semibold">
-                  No prescriptions yet
-                </p>
+          <div className="bg-white rounded-2xl shadow-sm p-8">
+            <div className="flex justify-between items-center mb-8">
+              <h3 className="text-2xl font-bold text-gray-800">My Prescriptions</h3>
+              <p className="text-emerald-600 font-medium">
+                Showing {filteredPrescriptions.length} of {prescriptions.length} prescriptions
+              </p>
+            </div>
+
+            {/* Filters */}
+            <div className="bg-gray-50 border border-gray-200 rounded-xl p-6 mb-8">
+              <p className="text-gray-500 text-sm font-semibold uppercase tracking-wider mb-4">
+                Filter Prescriptions
+              </p>
+
+              {/* Quick Filters */}
+              <div className="flex flex-wrap gap-2 mb-6">
+                <button 
+                  onClick={() => applyQuickFilter('7days')} 
+                  className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                >
+                  Last 7 Days
+                </button>
+                <button 
+                  onClick={() => applyQuickFilter('30days')} 
+                  className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                >
+                  Last 30 Days
+                </button>
+                <button 
+                  onClick={() => applyQuickFilter('thisMonth')} 
+                  className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                >
+                  This Month
+                </button>
+                <button 
+                  onClick={() => applyQuickFilter('all')} 
+                  className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                >
+                  All Time
+                </button>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {prescriptions.map((presc) => (
+
+              {/* Date Filters */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-gray-600 text-xs font-medium mb-1 block">From Date</label>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={e => setDateFrom(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-gray-600 text-xs font-medium mb-1 block">To Date</label>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={e => setDateTo(e.target.value)}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {(dateFrom || dateTo) && (
+                <button
+                  onClick={clearAllFilters}
+                  className="mt-4 text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+                >
+                  Clear all filters
+                </button>
+              )}
+            </div>
+
+            {/* Minimal Prescription List */}
+            <div className="space-y-4">
+              {filteredPrescriptions.length === 0 ? (
+                <div className="text-center py-16 bg-gray-50 rounded-2xl">
+                  <p className="text-6xl mb-4">📋</p>
+                  <p className="text-xl font-semibold text-gray-700">No prescriptions found</p>
+                  <p className="text-gray-500 mt-2">
+                    {prescriptions.length > 0 ? 'Try changing your filters' : 'Your prescriptions will appear here'}
+                  </p>
+                </div>
+              ) : (
+                filteredPrescriptions.map((p) => (
                   <div
-                    key={presc.id}
-                    className="border border-gray-100 rounded-xl p-4 hover:shadow-md transition"
+                    key={p.id}
+                    className="bg-white border border-gray-200 rounded-2xl p-6 hover:shadow-md transition-all duration-200 flex items-center justify-between"
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <p className="font-semibold text-gray-800">
-                          {presc.diagnosis}
-                        </p>
+                    <div className="flex items-center gap-6">
+                      <div>
+                        <span className="bg-emerald-100 text-emerald-700 text-sm font-bold px-3 py-1 rounded-full">
+                          Rx #{String(p.id).padStart(5, '0')}
+                        </span>
                         <p className="text-gray-500 text-sm mt-1">
-                          {presc.instructions}
-                        </p>
-                        <div className="mt-3 space-y-1">
-                          {presc.medicines.map((med, index) => (
-                            <div
-                              key={index}
-                              className="bg-blue-50 rounded-lg px-3 py-2 text-sm text-blue-800"
-                            >
-                              💊 {med.name} {med.dosage} — {med.frequency} for{" "}
-                              {med.duration}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="ml-4 text-right">
-                        <p className="text-xs text-gray-400">Follow-up</p>
-                        <p className="text-sm font-semibold text-gray-700">
-                          {presc.follow_up_date || "None"}
+                          {new Date(p.issued_at).toLocaleDateString('en-US', {
+                            year: 'numeric', month: 'short', day: 'numeric'
+                          })}
                         </p>
                       </div>
                     </div>
+
+                    <button
+                      onClick={() => setSelectedPrescription(p)}
+                      className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 px-6 py-3 rounded-xl text-sm font-medium transition"
+                    >
+                      View Detail
+                    </button>
                   </div>
-                ))}
-              </div>
-            )}
+                ))
+              )}
+            </div>
           </div>
         )}
 
-        {/* Queue Token Tab */}
+        {/* Modal - UNCHANGED */}
+        {selectedPrescription && (
+          <PrescriptionDetailModal
+            prescription={selectedPrescription}
+            onClose={() => setSelectedPrescription(null)}
+            role="patient"
+          />
+        )}
+
+        {/* Queue Token Tab - UNCHANGED */}
         {activeTab === "queue" && (
           <div className="bg-white rounded-xl shadow-sm p-6">
             <h3 className="text-lg font-bold text-gray-800 mb-6">
@@ -491,7 +608,6 @@ useEffect(() => {
                       {token.ect_minutes} minutes
                     </span>
                   </p>
-                  
                 </div>
               </div>
             ) : (
