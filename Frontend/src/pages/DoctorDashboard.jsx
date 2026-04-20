@@ -2,10 +2,12 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API from '../services/api'
 import useQueueSocket from '../services/useQueueSocket'
+import PrescriptionDetailModal from '../components/PrescriptionDetailModal'
 
 function DoctorDashboard() {
     const navigate = useNavigate()
     const username = localStorage.getItem('username')
+    
     const [appointments, setAppointments] = useState([])
     const [prescriptions, setPrescriptions] = useState([])
     const [loading, setLoading] = useState(true)
@@ -14,6 +16,14 @@ function DoctorDashboard() {
     const [showProfile, setShowProfile] = useState(false)
     const [isAvailable, setIsAvailable] = useState(false)
     const [doctorId, setDoctorId] = useState(null)
+
+    // Prescription filtering states
+    const [selectedPrescription, setSelectedPrescription] = useState(null)
+    const [dateFrom, setDateFrom] = useState('')
+    const [dateTo, setDateTo] = useState('')
+    const [patientFilter, setPatientFilter] = useState('')
+    const [filteredPrescriptions, setFilteredPrescriptions] = useState([])
+
     const profileRef = useRef(null)
 
     const { queueData, connected } = useQueueSocket(doctorId)
@@ -21,6 +31,31 @@ function DoctorDashboard() {
     useEffect(() => {
         fetchData()
     }, [])
+
+    // Prescription filtering logic
+    useEffect(() => {
+        let result = [...prescriptions]
+
+        if (dateFrom) {
+            const fromDate = new Date(dateFrom)
+            fromDate.setHours(0, 0, 0, 0)
+            result = result.filter(p => new Date(p.issued_at) >= fromDate)
+        }
+
+        if (dateTo) {
+            const toDate = new Date(dateTo + 'T23:59:59')
+            result = result.filter(p => new Date(p.issued_at) <= toDate)
+        }
+
+        if (patientFilter.trim()) {
+            const searchTerm = patientFilter.toLowerCase().trim()
+            result = result.filter(p =>
+                (p.patient_username || '').toLowerCase().includes(searchTerm)
+            )
+        }
+
+        setFilteredPrescriptions(result)
+    }, [prescriptions, dateFrom, dateTo, patientFilter])
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -36,24 +71,75 @@ function DoctorDashboard() {
         try {
             const profileRes = await API.get('/auth/me/')
             setProfile(profileRes.data)
+
             const doctorRes = await API.get('/auth/doctors-list/')
-            const myDoctor = doctorRes.data.find(
-                d => d.user === profileRes.data.id
-            )
+            const myDoctor = doctorRes.data.find(d => d.user === profileRes.data.id)
+            
             if (myDoctor) {
                 setIsAvailable(myDoctor.is_available)
                 setDoctorId(myDoctor.id)
             }
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error('Profile/Doctor fetch error:', err)
+        }
+
         try {
             const aptRes = await API.get('/appointments/doctor-appointments/')
             setAppointments(aptRes.data)
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error('Appointments fetch error:', err)
+        }
+
         try {
             const presRes = await API.get('/medical/doctor-prescriptions/')
             setPrescriptions(presRes.data)
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error('Prescriptions fetch error:', err)
+        }
+
         setLoading(false)
+    }
+
+    // Quick Filter Functions
+    const applyQuickFilter = (type) => {
+        const today = new Date()
+        let from = ''
+        let to = ''
+
+        switch (type) {
+            case '7days':
+                const sevenDaysAgo = new Date()
+                sevenDaysAgo.setDate(today.getDate() - 7)
+                from = sevenDaysAgo.toISOString().split('T')[0]
+                to = today.toISOString().split('T')[0]
+                break
+            case '30days':
+                const thirtyDaysAgo = new Date()
+                thirtyDaysAgo.setDate(today.getDate() - 30)
+                from = thirtyDaysAgo.toISOString().split('T')[0]
+                to = today.toISOString().split('T')[0]
+                break
+            case 'thisMonth':
+                const firstDay = new Date(today.getFullYear(), today.getMonth(), 1)
+                from = firstDay.toISOString().split('T')[0]
+                to = today.toISOString().split('T')[0]
+                break
+            case 'all':
+                from = ''
+                to = ''
+                break
+            default:
+                return
+        }
+
+        setDateFrom(from)
+        setDateTo(to)
+    }
+
+    const clearAllFilters = () => {
+        setDateFrom('')
+        setDateTo('')
+        setPatientFilter('')
     }
 
     const handleAvailability = async () => {
@@ -62,7 +148,9 @@ function DoctorDashboard() {
                 is_available: !isAvailable
             })
             setIsAvailable(!isAvailable)
-        } catch (err) { console.error(err) }
+        } catch (err) {
+            console.error('Availability update error:', err)
+        }
     }
 
     const handleLogout = () => {
@@ -175,7 +263,7 @@ function DoctorDashboard() {
             <div className="ml-64 flex-1 p-8">
 
                 {/* Header */}
-                <div className="mb-4">
+                <div className="mb-6">
                     <h2 className="text-2xl font-bold text-gray-800">
                         Welcome, Dr. {username}! 👨‍⚕️
                     </h2>
@@ -232,15 +320,11 @@ function DoctorDashboard() {
                 {/* Appointments Tab */}
                 {activeTab === 'appointments' && (
                     <div className="bg-white rounded-xl shadow-sm p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-6">
-                            Today's Schedule
-                        </h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-6">Today's Schedule</h3>
                         {appointments.length === 0 ? (
                             <div className="text-center py-12">
                                 <p className="text-6xl mb-4">🗓️</p>
-                                <p className="text-gray-500 text-lg font-semibold">
-                                    No appointments today
-                                </p>
+                                <p className="text-gray-500 text-lg font-semibold">No appointments today</p>
                             </div>
                         ) : (
                             <div className="space-y-4">
@@ -252,15 +336,9 @@ function DoctorDashboard() {
                                     `}>
                                         <div className="flex justify-between items-start">
                                             <div>
-                                                <p className="font-semibold text-gray-800">
-                                                    👤 {apt.patient_name}
-                                                </p>
-                                                <p className="text-gray-500 text-sm mt-1">
-                                                    🕐 {apt.slot_time}
-                                                </p>
-                                                <p className="text-gray-500 text-sm">
-                                                    🤒 {apt.symptoms || 'No symptoms noted'}
-                                                </p>
+                                                <p className="font-semibold text-gray-800">👤 {apt.patient_name}</p>
+                                                <p className="text-gray-500 text-sm mt-1">🕐 {apt.slot_time}</p>
+                                                <p className="text-gray-500 text-sm">🤒 {apt.symptoms || 'No symptoms noted'}</p>
                                             </div>
                                             <div className="flex flex-col items-end gap-2">
                                                 <span className={`px-4 py-1 rounded-full text-sm font-semibold
@@ -287,18 +365,14 @@ function DoctorDashboard() {
                     </div>
                 )}
 
-                {/* Queue Tab */}
+                {/* Queue Tab - Fully Preserved */}
                 {activeTab === 'queue' && (
                     <div className="bg-white rounded-xl shadow-sm p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-6">
-                            Queue View
-                        </h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-6">Queue View</h3>
                         {queueData.length === 0 ? (
                             <div className="text-center py-12">
                                 <p className="text-6xl mb-4">🎫</p>
-                                <p className="text-gray-500 text-lg font-semibold">
-                                    No patients in queue
-                                </p>
+                                <p className="text-gray-500 text-lg font-semibold">No patients in queue</p>
                             </div>
                         ) : (
                             <div className="space-y-4">
@@ -364,57 +438,155 @@ function DoctorDashboard() {
                     </div>
                 )}
 
-                {/* Prescriptions Tab */}
+                {/* Prescriptions Tab with Quick Filters */}
                 {activeTab === 'prescriptions' && (
-                    <div className="bg-white rounded-xl shadow-sm p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-6">
-                            Prescriptions Written
-                        </h3>
-                        {prescriptions.length === 0 ? (
-                            <div className="text-center py-12">
-                                <p className="text-6xl mb-4">💊</p>
-                                <p className="text-gray-500 text-lg font-semibold">
-                                    No prescriptions written yet
-                                </p>
+                    <div className="bg-white rounded-2xl shadow-sm p-8">
+                        <div className="flex justify-between items-center mb-8">
+                            <h3 className="text-2xl font-bold text-gray-800">Prescriptions History</h3>
+                            <p className="text-emerald-600 font-medium">
+                                Showing {filteredPrescriptions.length} of {prescriptions.length} prescriptions
+                            </p>
+                        </div>
+
+                        {/* Filters */}
+                        <div className="bg-gray-50 border border-gray-200 rounded-xl p-6 mb-8">
+                            <p className="text-gray-500 text-sm font-semibold uppercase tracking-wider mb-4">
+                                Filter Patient History
+                            </p>
+
+                            {/* Quick Filter Buttons */}
+                            <div className="flex flex-wrap gap-2 mb-6">
+                                <button 
+                                    onClick={() => applyQuickFilter('7days')}
+                                    className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                                >
+                                    Last 7 Days
+                                </button>
+                                <button 
+                                    onClick={() => applyQuickFilter('30days')}
+                                    className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                                >
+                                    Last 30 Days
+                                </button>
+                                <button 
+                                    onClick={() => applyQuickFilter('thisMonth')}
+                                    className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                                >
+                                    This Month
+                                </button>
+                                <button 
+                                    onClick={() => applyQuickFilter('all')}
+                                    className="px-4 py-2 bg-white border border-gray-300 hover:border-emerald-500 rounded-lg text-sm font-medium transition"
+                                >
+                                    All Time
+                                </button>
                             </div>
-                        ) : (
-                            <div className="space-y-4">
-                                {prescriptions.map((presc) => (
-                                    <div key={presc.id} className="border border-gray-100 rounded-xl p-4 hover:shadow-md transition">
-                                        <div className="flex justify-between items-start">
-                                            <div className="flex-1">
-                                                <p className="font-semibold text-gray-800">
-                                                    {presc.diagnosis}
-                                                </p>
+
+                            {/* Date and Patient Filters */}
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className="text-gray-600 text-xs font-medium mb-1 block">From Date</label>
+                                    <input
+                                        type="date"
+                                        value={dateFrom}
+                                        onChange={e => setDateFrom(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:border-emerald-500 transition"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-gray-600 text-xs font-medium mb-1 block">To Date</label>
+                                    <input
+                                        type="date"
+                                        value={dateTo}
+                                        onChange={e => setDateTo(e.target.value)}
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:border-emerald-500 transition"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-gray-600 text-xs font-medium mb-1 block">Patient Username</label>
+                                    <input
+                                        type="text"
+                                        value={patientFilter}
+                                        onChange={e => setPatientFilter(e.target.value)}
+                                        placeholder="Search patient..."
+                                        className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:border-emerald-500 transition placeholder-gray-400"
+                                    />
+                                </div>
+                            </div>
+
+                            {(dateFrom || dateTo || patientFilter) && (
+                                <button
+                                    onClick={clearAllFilters}
+                                    className="mt-4 text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+                                >
+                                    Clear all filters
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Simplified Prescription List - Only Patient Name */}
+                        <div className="space-y-4">
+                            {filteredPrescriptions.length === 0 ? (
+                                <div className="text-center py-16 bg-gray-50 rounded-2xl">
+                                    <p className="text-6xl mb-4">📋</p>
+                                    <p className="text-xl font-semibold text-gray-700">No prescriptions found</p>
+                                    <p className="text-gray-500 mt-2">
+                                        {prescriptions.length > 0 ? 'Try adjusting your filters' : 'Prescriptions you write will appear here'}
+                                    </p>
+                                </div>
+                            ) : (
+                                filteredPrescriptions.map((p) => (
+                                    <div key={p.id} className="bg-white border border-gray-200 rounded-2xl p-6 hover:shadow-md transition-all duration-200 flex items-center justify-between">
+                                        <div className="flex items-center gap-6">
+                                            <div>
+                                                <span className="bg-emerald-100 text-emerald-700 text-sm font-bold px-3 py-1 rounded-full">
+                                                    Rx #{String(p.id).padStart(5, '0')}
+                                                </span>
                                                 <p className="text-gray-500 text-sm mt-1">
-                                                    👤 Patient ID: {presc.patient}
+                                                    {new Date(p.issued_at).toLocaleDateString('en-US', {
+                                                        year: 'numeric', month: 'short', day: 'numeric'
+                                                    })}
                                                 </p>
-                                                <p className="text-gray-500 text-sm">
-                                                    {presc.instructions}
-                                                </p>
-                                                <div className="mt-3 space-y-1">
-                                                    {presc.medicines.map((med, index) => (
-                                                        <div key={index} className="bg-emerald-50 rounded-lg px-3 py-2 text-sm text-emerald-800">
-                                                            💊 {med.name} {med.dosage} — {med.frequency} for {med.duration}
-                                                        </div>
-                                                    ))}
-                                                </div>
                                             </div>
-                                            <div className="ml-4 text-right">
-                                                <p className="text-xs text-gray-400">Follow-up</p>
-                                                <p className="text-sm font-semibold text-gray-700">
-                                                    {presc.follow_up_date || 'None'}
+
+                                            <div>
+                                                <p className="text-xl font-semibold text-gray-800">
+                                                    👤 {p.patient_username || 'Walk-in Patient'}
                                                 </p>
                                             </div>
                                         </div>
+
+                                        <div className="flex gap-3">
+                                            <button
+                                                onClick={() => setSelectedPrescription(p)}
+                                                className="border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-medium py-3 px-6 rounded-xl transition"
+                                            >
+                                                View Detail
+                                            </button>
+                                            <button
+                                                onClick={() => navigate(`/update-prescription/${p.id}`)}
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-3 px-6 rounded-xl transition flex items-center justify-center gap-2"
+                                            >
+                                                ✏️ Edit / Follow-up
+                                            </button>
+                                        </div>
                                     </div>
-                                ))}
-                            </div>
-                        )}
+                                ))
+                            )}
+                        </div>
                     </div>
                 )}
 
             </div>
+
+            {/* Prescription Detail Modal */}
+            {selectedPrescription && (
+                <PrescriptionDetailModal
+                    prescription={selectedPrescription}
+                    onClose={() => setSelectedPrescription(null)}
+                    role="doctor"
+                />
+            )}
         </div>
     )
 }
