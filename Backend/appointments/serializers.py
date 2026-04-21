@@ -14,6 +14,29 @@ class TimeSlotSerializer(serializers.ModelSerializer):
             'is_booked',
         )
 
+class TimeSlotCreateSerializer(serializers.ModelSerializer):
+    """
+    Serializer for creating time slots by doctors.
+    """
+    date = serializers.DateField(
+        required=True,
+        help_text="Date in YYYY-MM-DD format (e.g., 2026-04-25)"
+    )
+
+    start_time = serializers.CharField(
+        required=True,
+        help_text="Start time in HH:MM 24-hour format (e.g., 09:30)"
+    )
+
+    end_time = serializers.CharField(
+        required=True,
+        help_text="End time in HH:MM 24-hour format (e.g., 10:00). Must be after start_time."
+    )
+
+    class Meta:
+        model = TimeSlot
+        fields = ['date', 'start_time', 'end_time']      
+
 
 class AppointmentSerializer(serializers.ModelSerializer):
     doctor_name = serializers.SerializerMethodField()

@@ -1,9 +1,9 @@
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import extend_schema 
+from drf_spectacular.utils import extend_schema, OpenApiExample
 from .models import TimeSlot, Appointment
-from .serializers import TimeSlotSerializer, AppointmentSerializer
+from .serializers import TimeSlotSerializer, TimeSlotCreateSerializer , AppointmentSerializer
 
 
 class AvailableSlotView(APIView):
@@ -171,3 +171,150 @@ class CancelAppointmentView(APIView):
             {'message': 'Appointment cancelled successfully'},
             status=status.HTTP_200_OK
         )
+    
+
+# ─── NEW VIEWS ────────────────────────────────────────────────────────────────
+
+class DoctorSlotListView(APIView):
+    @extend_schema(
+        tags=['Appointments'],
+        summary='Get doctor own time slots',
+        description='''
+            Returns all time slots created by the authenticated doctor,
+            ordered by date and start time.
+            Shows both booked and unbooked slots.
+        ''',
+        responses={200: TimeSlotSerializer(many=True)},
+    )
+    def get(self, request):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        slots = TimeSlot.objects.filter(
+            doctor=doctor
+        ).order_by('date', 'start_time')
+        serializer = TimeSlotSerializer(slots, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+
+class CreateSlotView(APIView):
+    @extend_schema(
+        tags=['Appointments'],
+        summary='Create a time slot',
+        description='''
+            Allows a doctor to create a new time slot for appointments.
+            Fields required: date (YYYY-MM-DD), start_time (HH:MM), end_time (HH:MM).
+            Validates that end_time is after start_time.
+            Prevents overlapping slots for the same doctor on the same date.
+        ''',
+        request=TimeSlotCreateSerializer,
+        responses={201: TimeSlotSerializer, 400: 'Bad Request'},
+        examples=[OpenApiExample(
+            name='Create Slot Example',
+            value={
+                "date": "2026-04-25",
+                "start_time": "09:30",
+                "end_time": "10:00"
+            },
+            request_only=True,
+        )]
+    )
+    def post(self, request):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        date = request.data.get('date')
+        start_time = request.data.get('start_time')
+        end_time = request.data.get('end_time')
+
+        # Validate required fields
+        if not date or not start_time or not end_time:
+            return Response(
+                {'error': 'date, start_time, and end_time are required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validate end_time > start_time
+        if end_time <= start_time:
+            return Response(
+                {'error': 'end_time must be after start_time'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Check for overlapping slots
+        overlapping = TimeSlot.objects.filter(
+            doctor=doctor,
+            date=date,
+            start_time__lt=end_time,
+            end_time__gt=start_time,
+        ).exists()
+
+        if overlapping:
+            return Response(
+                {'error': 'This time slot overlaps with an existing slot'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        slot = TimeSlot.objects.create(
+            doctor=doctor,
+            date=date,
+            start_time=start_time,
+            end_time=end_time,
+            is_booked=False,
+        )
+
+        serializer = TimeSlotSerializer(slot)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class DeleteSlotView(APIView):
+    @extend_schema(
+        tags=['Appointments'],
+        summary='Delete a time slot',
+        description='''
+            Allows a doctor to delete one of their own time slots.
+            Only unbooked slots can be deleted.
+            Booked slots cannot be deleted to protect existing appointments.
+        ''',
+        responses={200: 'Time slot deleted successfully', 400: 'Cannot delete a booked slot', 404: 'Time slot not found'},
+    )
+    def delete(self, request, slot_id):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        try:
+            slot = TimeSlot.objects.get(
+                id=slot_id,
+                doctor=doctor
+            )
+        except TimeSlot.DoesNotExist:
+            return Response(
+                {'error': 'Time slot not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if slot.is_booked:
+            return Response(
+                {'error': 'Cannot delete a booked slot. A patient has already booked this slot.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        slot.delete()
+        return Response(
+            {'message': 'Time slot deleted successfully'},
+            status=status.HTTP_200_OK
+        )    
