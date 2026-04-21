@@ -318,3 +318,23 @@ class DeleteSlotView(APIView):
             {'message': 'Time slot deleted successfully'},
             status=status.HTTP_200_OK
         )    
+    
+class AllAppointmentsView(APIView):
+    @extend_schema(
+        tags=['Appointments'],
+        summary='Get all appointments (Receptionist)',
+        description='Returns all pending and confirmed appointments across all doctors. Receptionist only.',
+    )
+    def get(self, request):
+        try:
+            request.user.receptionist_profile
+        except Exception:
+            return Response(
+                {'error': 'Receptionist profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        appointments = Appointment.objects.filter(
+            status__in=['pending', 'confirmed']
+        ).order_by('time_slot__date', 'time_slot__start_time')
+        serializer = AppointmentSerializer(appointments, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)    
