@@ -338,3 +338,40 @@ class AllAppointmentsView(APIView):
         ).order_by('time_slot__date', 'time_slot__start_time')
         serializer = AppointmentSerializer(appointments, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)    
+
+
+class CompleteAppointmentView(APIView):
+    @extend_schema(
+        tags=['Appointments'],
+        summary='Complete an appointment',
+        description='Allows a doctor to mark their confirmed appointment as completed without writing a prescription.',
+    )
+    def put(self, request, appointment_id):
+        try:
+            doctor = request.user.doctor_profile
+        except Exception:
+            return Response(
+                {'error': 'Doctor profile not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        try:
+            appointment = Appointment.objects.get(
+                id=appointment_id,
+                doctor=doctor
+            )
+        except Appointment.DoesNotExist:
+            return Response(
+                {'error': 'Appointment not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        if appointment.status != 'confirmed':
+            return Response(
+                {'error': 'Only confirmed appointments can be completed'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        appointment.status = 'completed'
+        appointment.save()
+        return Response(
+            {'message': 'Appointment completed successfully'},
+            status=status.HTTP_200_OK
+        )

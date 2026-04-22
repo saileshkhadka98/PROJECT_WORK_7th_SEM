@@ -107,6 +107,7 @@ class UpdatePrescriptionView(APIView):
     )
 
     def put(self, request, prescription_id):
+        print("UPDATE API HIT")
         try:
             doctor = request.user.doctor_profile
         except Exception:
@@ -147,6 +148,7 @@ class UpdatePrescriptionView(APIView):
 
         serializer = PrescriptionSerializer(prescription)
         return Response(serializer.data, status=status.HTTP_200_OK)  
+    
 
 
 class PatientPrescriptionView(APIView):

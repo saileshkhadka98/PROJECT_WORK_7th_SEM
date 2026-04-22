@@ -9,6 +9,7 @@ from .views import (
     CreateSlotView,
     DeleteSlotView,
     AllAppointmentsView,
+    CompleteAppointmentView,
 
 )
 
@@ -22,4 +23,5 @@ urlpatterns = [
     path('create-slot/', CreateSlotView.as_view(), name='create-slot'),                  
     path('delete-slot/<int:slot_id>/', DeleteSlotView.as_view(), name='delete-slot'),    
     path('all-appointments/', AllAppointmentsView.as_view(), name='all-appointments'),   
+    path('complete/<int:appointment_id>/', CompleteAppointmentView.as_view(), name='complete-appointment'),
 ]
