@@ -8,7 +8,10 @@ import ReceptionistDashboard from './pages/ReceptionistDashboard'
 import BookAppointmentPage from './pages/BookAppointmentPage'
 import WritePrescriptionPage from './pages/WritePrescriptionPage'
 import ProtectedRoute from './components/ProtectedRoute'
-import UpdatePrescriptionPage from './pages/UpdatePrescriptionPage'  // ← ADDED
+import UpdatePrescriptionPage from './pages/UpdatePrescriptionPage'
+import VerifyEmail from './pages/VerifyEmail';
+import PasswordResetRequest from './pages/PasswordResetRequest';
+import PasswordResetConfirm from './pages/PasswordResetConfirm';
 
 function App() {
     return (
@@ -17,6 +20,9 @@ function App() {
                 <Route path="/" element={<LandingPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
+                <Route path="/verify-email/:uid/:token" element={<VerifyEmail />} />
+                <Route path="/password-reset-request" element={<PasswordResetRequest />} />
+                <Route path="/password-reset-confirm/:uid/:token" element={<PasswordResetConfirm />} />
                 <Route
                     path="/patient-dashboard"
                     element={
@@ -73,7 +79,6 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
-
             </Routes>
         </BrowserRouter>
     )
