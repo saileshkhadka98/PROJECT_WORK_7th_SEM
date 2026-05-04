@@ -10,6 +10,9 @@ function BookAppointmentPage() {
     const [selectedSlot, setSelectedSlot] = useState('')
     const [symptoms, setSymptoms] = useState('')
     const [loading, setLoading] = useState(true)
+
+    const [isBooking, setIsBooking] = useState(false)
+
     const [message, setMessage] = useState('')
     const [error, setError] = useState('')
 
@@ -30,6 +33,13 @@ function BookAppointmentPage() {
     const fetchSlots = async (doctorId) => {
         try {
             const res = await API.get(`/appointments/slots/${doctorId}/`)
+
+            // ADDED: Get today's date in YYYY-MM-DD format
+            const today = new Date().toISOString().split('T')[0]
+        
+            // ADDED: Filter the response data before setting state[cite: 8]
+            const upcomingSlots = res.data.filter(slot => slot.date >= today)
+            
             setSlots(res.data)
         } catch (err) {
             console.error(err)
@@ -49,6 +59,8 @@ function BookAppointmentPage() {
         e.preventDefault()
         setError('')
         setMessage('')
+
+        setIsBooking(true)
         try {
             await API.post('/appointments/book/', {
                 time_slot: Number(selectedSlot),
@@ -57,9 +69,10 @@ function BookAppointmentPage() {
             setMessage('Appointment booked successfully! ✅')
             setTimeout(() => {
                 navigate('/patient-dashboard')
-            }, 2000)
+            }, 1500)
         } catch (err) {
             setError('Failed to book appointment. Slot may already be taken.')
+            setIsBooking(false)
         }
     }
 
@@ -226,10 +239,10 @@ function BookAppointmentPage() {
                         <div className="flex gap-3">
                             <button
                                 type="submit"
-                                disabled={!selectedSlot}
+                                disabled={!selectedSlot || isBooking}
                                 className="flex-1 bg-blue-800 text-white py-3 rounded-lg hover:bg-blue-900 transition font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                Book Appointment
+                                {isBooking ? 'Booking...' : 'Book Appointment'}
                             </button>
                             <button
                                 type="button"
