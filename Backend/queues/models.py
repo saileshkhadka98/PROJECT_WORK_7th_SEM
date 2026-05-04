@@ -55,6 +55,10 @@ class Token(models.Model):
     #is_appointment = models.BooleanField(default=False)
     issued_at = models.DateTimeField(auto_now_add=True)
 
+    # --- ADDED: Payment tracking for this visit ---
+    fee_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    fee_paid = models.BooleanField(default=False)
+
     def __str__(self):
         name= self.guest_name or (self.patient.user.username if self.patient else "Unknown")
         return f"{self.token_number} - {name} - {self.status}"

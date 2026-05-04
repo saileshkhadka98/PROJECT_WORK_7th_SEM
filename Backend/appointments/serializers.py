@@ -42,6 +42,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
     doctor_name = serializers.SerializerMethodField()
     patient_name = serializers.SerializerMethodField()
     slot_time = serializers.SerializerMethodField()
+    slot_date = serializers.SerializerMethodField()
 
     class Meta:
         model = Appointment
@@ -53,6 +54,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             'doctor_name',
             'time_slot',
             'slot_time',
+            'slot_date',
             'status',
             'symptoms',
             'is_walk_in',
@@ -80,4 +82,9 @@ class AppointmentSerializer(serializers.ModelSerializer):
     def get_slot_time(self, obj):
         if obj.time_slot:
             return f"{obj.time_slot.start_time} - {obj.time_slot.end_time}"
+        return 'Walk-in'
+
+    def get_slot_date(self, obj):
+        if obj.time_slot:
+            return obj.time_slot.date
         return 'Walk-in'

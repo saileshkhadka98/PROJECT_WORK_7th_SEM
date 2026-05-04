@@ -6,6 +6,7 @@ class PrescriptionSerializer(serializers.ModelSerializer):
     doctor_username = serializers.SerializerMethodField()
     doctor_specialization = serializers.SerializerMethodField()
     patient_username = serializers.SerializerMethodField()
+    patient_phone = serializers.SerializerMethodField()
 
     class Meta:
         model = Prescription
@@ -23,6 +24,7 @@ class PrescriptionSerializer(serializers.ModelSerializer):
             'doctor_username',
             'doctor_specialization',
             'patient_username',
+            'patient_phone',
 
         )
         read_only_fields = (
@@ -30,6 +32,14 @@ class PrescriptionSerializer(serializers.ModelSerializer):
             'doctor',
             'issued_at',
         )
+
+    
+    def get_patient_phone(self, obj):
+        try:
+            # Matches the logic we used in the Visit History[cite: 1, 4]
+            return getattr(obj.patient, 'phone', getattr(obj.patient, 'phone_number', "N/A"))
+        except Exception:
+            return "N/A"
 
     def get_doctor_username(self, obj):
         try:

@@ -1,10 +1,11 @@
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from notifications.utils import create_notification
 from django.utils.timezone import now
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, OpenApiParameter
 from .models import Token
 from .serializers import TokenSerializer, CallNextSerializer, TokenCreateSerializer
 from .utils import calculate_priority_score, calculate_ect
@@ -42,28 +43,40 @@ def get_queue_data(doctor):
     return result
 
 def broadcast_queue_update(doctor):
+    """Broadcast queue update to staff (receptionist/doctor)"""
     channel_layer = get_channel_layer()
     queue_data = get_queue_data(doctor)
+
     async_to_sync(channel_layer.group_send)(
-        f'queue_{doctor.id}',
+        f"queue_{doctor.id}",
         {
             'type': 'queue_update',
             'data': queue_data
         }
     )
 
+
 def broadcast_patient_notification(token):
-    """Notify specific patient that a token has been issued/updated"""
-    if token.patient and hasattr(token.patient, 'user'):
-        channel_layer = get_channel_layer()
-        patient_username = token.patient.user.username
-        async_to_sync(channel_layer.group_send)(
-            f"notify_{patient_username}",
-            {
-                "type": "token_notification",
-                "message": "TOKEN_ISSUED"
-            }
-        )    
+    """Broadcast to patient only"""
+    if not token.patient or not hasattr(token.patient, 'user'):
+        return
+
+    channel_layer = get_channel_layer()
+    username = token.patient.user.username
+
+    print(f"📢 Broadcasting patient notification to: notify_{username}")
+
+    async_to_sync(channel_layer.group_send)(
+        f"notify_{username}",
+        {
+            "type": "token_notification",
+            "message": "REFRESH_DASHBOARD",
+            "token_number": token.token_number,
+            "status": token.status
+        }
+    )
+
+
 
 class IssueTokenView(APIView):
     @extend_schema(
@@ -77,7 +90,11 @@ class IssueTokenView(APIView):
             Emergency=60, Normal=30, Routine=0
         ''',
         request=TokenCreateSerializer,
-        responses={201: TokenSerializer}
+        responses={
+            201: TokenSerializer,
+            400: {'type': 'object', 'properties': {'error': {'type': 'string'}}},
+            404: {'type': 'object', 'properties': {'error': {'type': 'string'}}}
+        }
     )
 
     def post(self, request):
@@ -94,6 +111,9 @@ class IssueTokenView(APIView):
         patient_id = request.data.get('patient', None)
         appointment_id = request.data.get('appointment', None)
 
+        fee_paid = request.data.get('fee_paid', False)
+        
+
         try:
             doctor = Doctor.objects.get(id=doctor_id)
         except Doctor.DoesNotExist:
@@ -101,6 +121,8 @@ class IssueTokenView(APIView):
                 {'error': 'Doctor not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+        
+        consultation_fee = doctor.consultation_fee
 
         patient = None
         if patient_id:
@@ -136,12 +158,24 @@ class IssueTokenView(APIView):
             token_number=token_number,
             urgency=urgency,
             status='waiting',
+
+            # --- ADDED: Fee fields ---
+            fee_amount=consultation_fee,
+            fee_paid=fee_paid
         )
         token.priority_score = calculate_priority_score(token)
         token.save()
 
         broadcast_queue_update(doctor)
         broadcast_patient_notification(token)
+
+        # 3. Trigger the Notification Bell & Save to History
+        if patient and patient.user:
+            create_notification(
+                user=patient.user,
+                title="Token Issued",
+                message=f"Your token {token_number} has been issued for Dr. {doctor.user.username}."
+            )
 
         serializer = TokenSerializer(token)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -151,7 +185,19 @@ class QueueStatusView(APIView):
         tags=['Queue'],
         summary='Get queue status',
         description='Returns current queue for a doctor with priority scores and ECT.',
-        responses={200: TokenSerializer(many=True)}, # Tells Swagger it's a list
+        parameters=[
+            OpenApiParameter(
+                name='doctor_id',
+                type=int,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description='ID of the doctor'
+            )
+        ],
+        responses={
+            200: TokenSerializer(many=True),
+            404: {'type': 'object', 'properties': {'error': {'type': 'string'}}}
+        }
     )
     def get(self, request, doctor_id):
         try:
@@ -196,6 +242,7 @@ class CallNextView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         doctor_id = request.data.get('doctor')
+        
         try:
             doctor = Doctor.objects.get(id=doctor_id)
         except Doctor.DoesNotExist:
@@ -209,6 +256,9 @@ class CallNextView(APIView):
             current.status = 'completed'
             current.save()
 
+            # This tells the finished patient to refresh and see they are done
+            broadcast_patient_notification(current)
+
         next_token = Token.objects.filter(
             doctor=doctor,
             status='waiting'
@@ -217,6 +267,18 @@ class CallNextView(APIView):
         if next_token:
             next_token.status = 'serving'
             next_token.save()
+
+            
+            # --- IMPLEMENTATION START ---
+            
+            if next_token.status == "serving" and next_token.patient:
+                create_notification(
+                    next_token.patient.user,
+                    "Your Turn",
+                    f"Token {next_token.token_number} is now being served"
+                )
+            # --- IMPLEMENTATION END ---
+            broadcast_patient_notification(next_token)
 
             broadcast_queue_update(doctor)
             serializer = TokenSerializer(next_token)
@@ -230,6 +292,21 @@ class CancelTokenView(APIView):
         tags=['Queue'],
         summary='Cancel token',
         description='Cancels an active queue token for the authenticated patient.',
+        parameters=[
+            OpenApiParameter(
+                name='token_id',
+                type=int,
+                location=OpenApiParameter.PATH,
+                required=True,
+                description='ID of the token'
+            )
+        ],
+        responses={
+            200: {'type': 'object', 'properties': {'message': {'type': 'string'}}},
+            400: {'type': 'object', 'properties': {'error': {'type': 'string'}}},
+            403: {'type': 'object', 'properties': {'error': {'type': 'string'}}},
+            404: {'type': 'object', 'properties': {'error': {'type': 'string'}}}
+        }
     )
     def put(self, request, token_id):
         try:
@@ -269,6 +346,7 @@ class PatientTokenView(APIView):
         tags=['Queue'],
         summary='Get patient active token',
         description='Returns the active queue token for the authenticated patient.',
+        responses={200: TokenSerializer(many=True)}
     )
     def get(self, request):
         try:
@@ -279,13 +357,13 @@ class PatientTokenView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         
-        token = Token.objects.filter(
+        tokens = Token.objects.filter(
             patient=patient,
             status__in=['waiting', 'serving']
-        ).order_by('-issued_at').first()
+        ).order_by('issued_at')
         
-        if token:
-            serializer = TokenSerializer(token)
+        if tokens:
+            serializer = TokenSerializer(tokens, many=True)
             return Response(serializer.data, status=status.HTTP_200_OK)
             
-        return Response({'message': 'No active token found'}, status=status.HTTP_200_OK)
+        return Response([], status=status.HTTP_200_OK)
