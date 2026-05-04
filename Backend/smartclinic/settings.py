@@ -11,6 +11,11 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+import os                           
+from dotenv import load_dotenv      
+
+# Load the .env file
+load_dotenv()                       
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -45,12 +50,14 @@ INSTALLED_APPS = [
     'corsheaders',
     'channels',
     'drf_spectacular',
+    'django_apscheduler',
 
     #Our apps
     'accounts',
     'appointments',
     'queues',
     'medical',
+    'notifications',
 ]
 
 MIDDLEWARE = [
@@ -173,46 +180,102 @@ ASGI_APPLICATION = 'smartclinic.asgi.application'
 
 # Channel Layers
 CHANNEL_LAYERS = {
-    'default': {
-        'BACKEND': 'channels.layers.InMemoryChannelLayer'
-    }
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [("127.0.0.1", 6379)],
+        },
+    },
 }
-
-# DRF Spectacular settings
+# =========================
+# DRF CORE SETTINGS
+# =========================
 
 REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+
+    # JWT Authentication
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+
+    # 🔐 SECURITY (recommended default)
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
 }
+
+
+# =========================
+# DRF SPECTACULAR SETTINGS (SWAGGER / OPENAPI)
+# =========================
 
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Smart Clinic Management System API',
     'DESCRIPTION': '''
-        API documentation for Smart Clinic Management System.
-        
-        A web-based clinic management system with:
-        - Priority-based queue management
-        - Real-time WebSocket updates
-        - Online appointment booking
-        - Digital prescription management
-        
-        Developed by:
-        - Armik Gurung (79011966)
-        - Sailesh Khadka (79011982)
-        - Manish Thapa Magar (79011976)
-        
-        Soch College of IT, Tribhuvan University
-        BSc. CSIT 7th Semester, 2026
+Smart Clinic Management System API Documentation
+
+Features:
+- Priority-based queue management
+- Real-time WebSocket updates
+- Online appointment booking
+- Digital prescription management
+
+Developed by:
+- Armik Gurung (79011966)
+- Sailesh Khadka (79011982)
+- Manish Thapa Magar (79011976)
+
+Soch College of IT, Tribhuvan University
+BSc. CSIT 7th Semester, 2026
     ''',
+
     'VERSION': '1.0.0',
+
+    # Keep schema hidden from direct public access
     'SERVE_INCLUDE_SCHEMA': False,
+
+    # Cleaner request/response schema handling
     'COMPONENT_SPLIT_REQUEST': True,
+
+    # 🔐 JWT Bearer Authentication for Swagger
+    'SECURITY': [{'BearerAuth': []}],
+    'COMPONENTS': {
+        'securitySchemes': {
+            'BearerAuth': {
+                'type': 'http',
+                'scheme': 'bearer',
+                'bearerFormat': 'JWT',
+            }
+        }
+    },
+
+    # 🎨 Swagger UI improvements
+    'SWAGGER_UI_SETTINGS': {
+        'deepLinking': True,
+        'persistAuthorization': True,
+        'displayRequestDuration': True,
+    },
+
+    # 🏷️ API TAGS (clean grouping)
     'TAGS': [
-        {'name': 'Authentication', 'description': 'User registration, login and profile'},
-        {'name': 'Appointments', 'description': 'Appointment booking and management'},
-        {'name': 'Queue', 'description': 'Queue token management'},
-        {'name': 'Medical', 'description': 'Prescription management'},
+        {'name': 'Authentication', 'description': 'User registration, login, and profile management'},
+        {'name': 'Appointments', 'description': 'Appointment booking and scheduling system'},
+        {'name': 'Queue', 'description': 'Token-based patient queue management with priority system'},
+        {'name': 'Medical', 'description': 'Digital prescriptions and patient medical records'},
+        {'name': 'Notifications', 'description': 'Real-time notification system (WebSocket + DB)'},
     ],
 }
+
+# Email Configuration for Smart Clinic Verification
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+
+# Safely pulling from your .env file
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
+
+# This is the name people will see in their inbox
+DEFAULT_FROM_EMAIL = f"Smart Clinic Nepal <{EMAIL_HOST_USER}>"

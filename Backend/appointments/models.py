@@ -48,5 +48,9 @@ class Appointment(models.Model):
     is_walk_in = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    daily_reminder_sent = models.BooleanField(default=False)
+    hourly_reminder_sent = models.BooleanField(default=False)
+    doctor_agenda_sent = models.BooleanField(default=False)
+
     def __str__(self):
         return f"{self.patient} - {self.doctor} - {self.status}"

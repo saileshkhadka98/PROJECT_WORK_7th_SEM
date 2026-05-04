@@ -11,11 +11,16 @@ class User(AbstractUser):
         ('receptionist', 'Receptionist'),
         ('admin', 'Admin'),
     )
+
+    email = models.EmailField(unique=True)
+    
     role = models.CharField(
         max_length=20,
         choices=ROLE_CHOICES,
         default='patient'
     )
+
+    is_active = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.username} ({self.role})"
@@ -63,6 +68,9 @@ class Doctor(models.Model):
     is_available = models.BooleanField(default=False)
     phone = models.CharField(max_length=15, blank=True)
 
+    # --- ADDED: Consultation fee for this specific doctor ---
+    consultation_fee = models.DecimalField(max_digits=10, decimal_places=2, default=500.00)
+
     def clean(self):
         from django.core.exceptions import ValidationError
         if self.user.role != 'doctor':
@@ -94,15 +102,28 @@ class Receptionist(models.Model):
 
 
 @receiver(post_save, sender=User)
-def create_profile(sender, instance, created, **kwargs):
+def create_profile_and_send_email(sender, instance, created, **kwargs):
     if created:
+
+        if instance.role in ['doctor', 'receptionist', 'admin']:
+            instance.is_active = True
+            # Use update to avoid re-triggering the signal
+            User.objects.filter(pk=instance.pk).update(is_active=True)
+
+        # 1. Create the specific profile based on role
         if instance.role == 'doctor':
-            Doctor.objects.get_or_create(
-                user=instance,
-                defaults={'specialization': 'General Physician'}
-            )
+            Doctor.objects.get_or_create(user=instance, defaults={'specialization': 'General Physician'})
         elif instance.role == 'receptionist':
-            Receptionist.objects.get_or_create(
-                user=instance,
-                defaults={'phone': ''}
-            )
+            Receptionist.objects.get_or_create(user=instance)
+        elif instance.role == 'patient':
+            # ADD THIS: Ensures every registered patient gets a profile
+            from .models import Patient
+            Patient.objects.get_or_create(user=instance)
+
+        # 2. Trigger the Verification Email
+        try:
+            from .utils import send_verification_email
+            send_verification_email(instance)
+        except Exception as e:
+            # Important for your Testing Phase (ending April 10)
+            print(f"SMTP Error: Could not send email to {instance.email}. Error: {e}")

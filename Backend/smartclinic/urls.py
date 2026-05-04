@@ -34,10 +34,12 @@ urlpatterns = [
     path('api/appointments/', include('appointments.urls')),
     path('api/queues/', include('queues.urls')),
     path('api/medical/', include('medical.urls')),
+    path('api/notifications/', include('notifications.urls')), 
 
 
-   # ← NEW: Swagger URLs
+   # Swagger URLs
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+     
 ]

@@ -20,11 +20,14 @@ class TokenSerializer(serializers.ModelSerializer):
             'status',
             'issued_at',
             'ect_minutes',
+            'fee_amount',
+            'fee_paid'
         )
         read_only_fields = (
             'token_number',
             'priority_score',
             'issued_at',
+            'fee_amount'
         )
 
     def get_patient_name(self, obj):
@@ -52,6 +55,8 @@ class CallNextSerializer(serializers.Serializer):
 
 class TokenCreateSerializer(serializers.ModelSerializer):
     class Meta:
+        # ADDED: fee_paid to the creation process
+        fee_paid = serializers.BooleanField(default=False, write_only=True)
         model = Token
         # Removed 'appointment' to focus strictly on patient/guest, doctor, and urgency
-        fields = ('doctor', 'urgency', 'patient', 'guest_name')
+        fields = ('doctor', 'urgency', 'patient', 'guest_name', 'fee_paid')

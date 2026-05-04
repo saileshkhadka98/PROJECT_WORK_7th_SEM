@@ -1,5 +1,6 @@
 from django.utils.timezone import now
 
+
 URGENCY_WEIGHTS = {
     'emergency': 60,
     'normal': 30,
@@ -17,3 +18,5 @@ def calculate_priority_score(token):
 def calculate_ect(position, doctor):
     avg_time = doctor.avg_consultation_time
     return round(position * avg_time, 1)
+
+
