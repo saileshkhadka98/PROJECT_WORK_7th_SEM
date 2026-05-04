@@ -1,7 +1,10 @@
+import NotificationBell from '../components/NotificationBell';
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API from '../services/api'
 import useQueueSocket from '../services/useQueueSocket'
+import PatientVisitHistory from '../components/PatientVisitHistory';
+import PrescriptionDetailModal from '../components/PrescriptionDetailModal';
 
 function ReceptionistDashboard() {
     const navigate = useNavigate()
@@ -15,10 +18,14 @@ function ReceptionistDashboard() {
     const [showProfile, setShowProfile] = useState(false)
     const [showIssueToken, setShowIssueToken] = useState(false)
 
+    const [selectedPrescription, setSelectedPrescription] = useState(null);
+
     const [tokenForm, setTokenForm] = useState({
         guest_name: '',
         doctor: '',
         urgency: 'normal',
+        phone: '',
+        address: '',
     })
 
     const [patientSearch, setPatientSearch] = useState('')
@@ -29,7 +36,11 @@ function ReceptionistDashboard() {
     const profileRef = useRef(null)
     const selectedDoctorRef = useRef(null)
 
-    const { queueData, connected } = useQueueSocket(selectedDoctor?.id)
+    // ── NEW: Appointments state ────────────────────────────────────────────────
+    const [appointments, setAppointments] = useState([])
+    const [apptLoading, setApptLoading] = useState(false)
+
+    const { queueData, connected } = useQueueSocket( selectedDoctor?.id ? String(selectedDoctor.id) : null, "queues"  );
 
     useEffect(() => {
         fetchData()
@@ -75,6 +86,48 @@ function ReceptionistDashboard() {
         setLoading(false)
     }
 
+
+    // Deep-link to open specific medical records[cite: 1]
+    const handleOpenPrescription = async (id) => {
+        try {
+            const res = await API.get(`/medical/prescriptions/${id}/`);
+            setSelectedPrescription(res.data);
+        } catch (err) {
+            setMessage("Failed to load record ❌");
+        }
+    };
+
+    // ── NEW: Fetch all appointments when tab is opened ─────────────────────────
+    const fetchAppointments = async () => {
+        setApptLoading(true)
+        try {
+            const res = await API.get('/appointments/all-appointments/')
+            setAppointments(res.data)
+        } catch (err) {
+            console.error(err)
+        } finally {
+            setApptLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        const handleSync = () => {
+            console.log("🏢 Receptionist Sync: Updating all data...");
+            fetchData();
+            fetchAppointments();
+        };
+
+        window.addEventListener("syncDashboard", handleSync);
+        return () => window.removeEventListener("syncDashboard", handleSync);
+    }, [doctors, appointments]);
+
+    const handleTabChange = (tab) => {
+        setActiveTab(tab)
+        if (tab === 'appointments' && appointments.length === 0) {
+            fetchAppointments()
+        }
+    }
+
     const handleDoctorSelect = (doctor) => {
         setSelectedDoctor(null)
         setSelectedDoctor(doctor)
@@ -96,7 +149,7 @@ function ReceptionistDashboard() {
         }
 
         try {
-            const res = await API.get(`/auth/patient-search/?username=${username}`)
+            const res = await API.get(`/auth/patient-search/?username=${username}`);
             setPatientId(res.data.id)
             setSearchMessage(`✅ Found: ${res.data.username}`)
         } catch (err) {
@@ -105,6 +158,40 @@ function ReceptionistDashboard() {
         }
     }
 
+    // Add this new function to handle walk-ins
+    const handleQuickRegister = async () => {
+        // 1. Validate required fields before making the API call
+        if (!tokenForm.guest_name || !tokenForm.phone) {
+            setSearchMessage("Name and Phone are required for registration! ⚠️");
+            return;
+        }
+
+        try {
+            // 2. Send raw data to the backend
+            // The backend logic we wrote will handle slugifying the name into a username
+            const response = await API.post('/auth/quick-register/', {
+                name: tokenForm.guest_name,
+                phone: tokenForm.phone,
+                address: tokenForm.address,
+            });
+
+            // 3. Update state with the backend response
+            // Note: Use response.data.patient_id to match the 'patient_id' key from your Django view
+            setPatientId(response.data.patient_id); 
+            setSearchMessage(`✅ Registered: ${response.data.username}`);
+        
+        } catch (err) {
+            console.error("Quick registration failed", err);
+            // Display specific error if available, otherwise a generic message
+            const errorMsg = err.response?.data?.error || "Registration failed. Try a different name.";
+            setSearchMessage(`❌ ${errorMsg}`);
+        }
+
+        // Optional: Clear status message after 4 seconds
+        setTimeout(() => setSearchMessage(''), 4000);
+    };
+
+    // ── UPDATED: handleIssueToken with Fee logic ──────────────────────────────────
     const handleIssueToken = async (e) => {
         e.preventDefault()
 
@@ -114,21 +201,30 @@ function ReceptionistDashboard() {
             return
         }
 
+        // Logic to get the fee from the selected doctor object
+        const currentDoc = doctors.find(d => d.id === Number(tokenForm.doctor));
+        const fee = currentDoc?.consultation_fee || 500.00;
+
         try {
             await API.post('/queues/issue/', {
                 guest_name: tokenForm.guest_name,
                 doctor: Number(tokenForm.doctor),
                 urgency: tokenForm.urgency,
                 patient: patientId || null,
+                // These fields were added in your recent migrations
+                fee_amount: fee, 
+                fee_paid: true     
             })
 
-            setMessage('Token issued successfully! ✅')
+            setMessage('Token issued & Payment received! ')
             setShowIssueToken(false)
 
             setTokenForm((prev) => ({
                 ...prev,
                 guest_name: '',
                 urgency: 'normal',
+                phone: '',
+                address: '',
             }))
 
             setPatientSearch('')
@@ -210,6 +306,19 @@ function ReceptionistDashboard() {
                         }`}
                     >
                         Queue Management
+                    </button>
+
+                    {/* ── NEW sidebar tab ──────────────────────────────────── */}
+                    <button
+                        onClick={() => handleTabChange('appointments')}
+                        className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 ${activeTab === 'appointments' ? 'bg-purple-700 text-white' : 'text-purple-300 hover:bg-purple-800'}`}
+                    >
+                        Appointments
+                    </button>
+
+                    {/* ── NEW: Patient Records Tab ── */}
+                    <button onClick={() => setActiveTab('history')} className={`w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 transition ${activeTab === 'history' ? 'bg-purple-700' : 'hover:bg-purple-800 text-purple-300'}`}>
+                         Patient Records
                     </button>
 
                     <button
@@ -302,14 +411,19 @@ function ReceptionistDashboard() {
             {/* Main Content */}
             <div className="ml-64 flex-1 p-8">
                 {/* Header */}
-                <div className="mb-4">
-                    <h2 className="text-2xl font-bold text-gray-800">
-                        Welcome, {username}! 👋
-                    </h2>
-                    <p className="text-gray-500 mt-1">
-                        Manage patient queue and tokens
-                    </p>
-                </div>
+                <div className="mb-4 flex justify-between items-start"> {/* Add flex justify-between */}
+                    <div>
+                      <h2 className="text-2xl font-bold text-gray-800">
+                          Welcome, {username}! 
+                      </h2>
+                      <p className="text-gray-500 mt-1">
+                          Manage patient queue and tokens
+                      </p>
+                  </div>
+
+                  {/* --- ADD THIS LINE --- */}
+                  <NotificationBell userId={profile?.id} />
+              </div>
 
                 {/* Connection Status */}
                 <div
@@ -387,7 +501,18 @@ function ReceptionistDashboard() {
                             <span className="text-4xl">🎫</span>
                         </div>
                     </div>
+                    {/* ── NEW stat card ──────────────────────────────────────── */}
+                    <div className="bg-blue-50 rounded-xl shadow-sm p-5 border-l-4 border-blue-500">
+                        <div className="flex justify-between items-center">
+                            <div>
+                                <p className="text-gray-500 text-sm">Appointments</p>
+                                <p className="text-3xl font-bold text-blue-800 mt-1">{appointments.length}</p>
+                            </div>
+                            <span className="text-3xl">🗓️</span>
+                        </div>
+                    </div>
                 </div>
+
 
                 {/* Queue Tab */}
                 {activeTab === 'queue' && (
@@ -503,6 +628,92 @@ function ReceptionistDashboard() {
                         )}
                     </div>
                 )}
+
+                {/* ── NEW: History Tab utilizing the shared component[cite: 1, 2] ── */}
+                {activeTab === 'history' && (
+                    <PatientVisitHistory 
+                        isStaff={true} 
+                        onViewPrescription={handleOpenPrescription} 
+                    />
+                )}
+
+
+                {/* ── NEW: Appointments Tab ─────────────────────────────────── */}
+                {activeTab === 'appointments' && (
+                    <div className="bg-white rounded-xl shadow-sm p-6">
+                        <div className="flex justify-between items-center mb-6">
+                            <div>
+                                <h3 className="text-lg font-bold text-gray-800">All Appointments</h3>
+                                <p className="text-gray-500 text-sm mt-1">
+                                    Pending and confirmed appointments across all doctors
+                                </p>
+                            </div>
+                            <button
+                                onClick={fetchAppointments}
+                                className="bg-purple-100 text-purple-700 px-4 py-2 rounded-lg hover:bg-purple-200 transition font-semibold text-sm"
+                            >
+                                🔄 Refresh
+                            </button>
+                        </div>
+
+                        {apptLoading ? (
+                            <div className="text-center py-12">
+                                <div className="w-10 h-10 border-4 border-purple-700 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                                <p className="text-gray-500">Loading appointments...</p>
+                            </div>
+                        ) : appointments.length === 0 ? (
+                            <div className="text-center py-12">
+                                <p className="text-6xl mb-4">🗓️</p>
+                                <p className="text-gray-500 text-lg font-semibold">No appointments found</p>
+                                <p className="text-gray-400 text-sm mt-2">
+                                    Pending and confirmed appointments will appear here
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-3">
+                                {appointments.map((apt) => (
+                                    <div
+                                        key={apt.id}
+                                        className={`rounded-xl p-4 border-l-4 flex justify-between items-center
+                                            ${apt.status === 'confirmed' ? 'border-emerald-400 bg-emerald-50' : 'border-yellow-400 bg-yellow-50'}
+                                        `}
+                                    >
+                                        <div>
+                                            <div className="flex items-center gap-3 flex-wrap mb-1">
+                                                <p className="font-bold text-gray-800">
+                                                    👤 {apt.patient_name}
+                                                </p>
+                                                <span className="text-gray-400 text-xs">→</span>
+                                                <p className="font-semibold text-gray-700">
+                                                    🩺 Dr. {apt.doctor_name}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-4 flex-wrap">
+                                                <p className="text-gray-500 text-sm">
+                                                    📅 {apt.slot_date}
+                                                </p>
+                                                <p className="text-gray-500 text-sm">
+                                                    🕐 {apt.slot_time}
+                                                </p>
+                                                {apt.symptoms && (
+                                                    <p className="text-gray-400 text-sm">
+                                                        🤒 {apt.symptoms}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <span className={`px-3 py-1 rounded-full text-xs font-bold flex-shrink-0 ml-4
+                                            ${apt.status === 'confirmed' ? 'bg-emerald-200 text-emerald-800' : 'bg-yellow-200 text-yellow-800'}
+                                        `}>
+                                            {apt.status === 'confirmed' ? '✅ Confirmed' : '⏳ Pending'}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Doctors Tab */}
                 {activeTab === 'doctors' && (
                     <div className="bg-white rounded-xl shadow-sm p-6">
@@ -560,7 +771,7 @@ function ReceptionistDashboard() {
 
             {/* Issue Token Modal */}
             {showIssueToken && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 transition-all">
                     <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md mx-4">
                         <h3 className="text-lg font-bold text-gray-800 mb-6">
                             Issue Queue Token
@@ -570,26 +781,71 @@ function ReceptionistDashboard() {
                                 <label className="block text-gray-700 mb-2 text-sm font-semibold">
                                     Patient Name / Username
                                 </label>
-                                <input
-                                    type="text"
-                                    value={tokenForm.guest_name}
-                                    onChange={(e) => {
-                                        setTokenForm({
-                                            ...tokenForm,
-                                            guest_name: e.target.value
-                                        })
-                                        handlePatientSearch(e.target.value)
-                                    }}
-                                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-purple-500"
-                                    placeholder="Enter patient name or username"
-                                    required
-                                />
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={tokenForm.guest_name}
+                                        onChange={(e) => {
+                                            setTokenForm({
+                                                ...tokenForm,
+                                                guest_name: e.target.value
+                                            });
+                                            handlePatientSearch(e.target.value);
+                                        }}
+                                        className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-purple-500"
+                                        placeholder="Enter patient name or username"
+                                        required
+                                    />
+
+                                    {/* Quick Register Button - Only shows if patient is NOT found */}
+                                    {!patientId && tokenForm.guest_name && (
+                                        <button
+                                            type="button"
+                                            onClick={handleQuickRegister}
+                                            className="bg-blue-600 text-white px-3 py-2 rounded-lg text-xs font-bold hover:bg-blue-700 transition shrink-0"
+                                        >
+                                            Quick Reg
+                                        </button>
+                                    )}
+                                </div>
                                 {searchMessage && (
-                                    <p className={`text-xs mt-1 ${patientId ? 'text-green-600' : 'text-gray-500'}`}>
+                                    <p className={`text-xs mt-1 font-medium ${patientId ? 'text-green-600' : 'text-amber-600'}`}>
                                         {searchMessage}
                                     </p>
                                 )}
                             </div>
+
+                            {/* Registration Fields: Only show if patient is NOT yet registered */}
+                            {!patientId && (
+                                <div className="bg-gray-50 p-3 rounded-lg mb-4 border border-gray-200">
+                                    <div className="mb-3">
+                                        <label className="block text-gray-700 mb-1 text-xs font-semibold">
+                                            Phone Number
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={tokenForm.phone}
+                                            onChange={(e) => setTokenForm({ ...tokenForm, phone: e.target.value })}
+                                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                                            placeholder="Enter phone number"
+                                            required={!patientId}
+                                        />
+                                    </div>
+                                    <div className="mb-1">
+                                        <label className="block text-gray-700 mb-1 text-xs font-semibold">
+                                            Address
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={tokenForm.address}
+                                            onChange={(e) => setTokenForm({ ...tokenForm, address: e.target.value })}
+                                            className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
+                                            placeholder="Enter address"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="mb-4">
                                 <label className="block text-gray-700 mb-2 text-sm font-semibold">
                                     Doctor
@@ -611,7 +867,8 @@ function ReceptionistDashboard() {
                                     ))}
                                 </select>
                             </div>
-                            <div className="mb-4">
+
+                            <div className="mb-6">
                                 <label className="block text-gray-700 mb-2 text-sm font-semibold">
                                     Urgency
                                 </label>
@@ -622,31 +879,46 @@ function ReceptionistDashboard() {
                                         urgency: e.target.value
                                     })}
                                     className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-purple-500"
-                                >
+                               >
                                     <option value="routine">Routine</option>
                                     <option value="normal">Normal</option>
                                     <option value="emergency">Emergency</option>
                                 </select>
                             </div>
+
+                            {/* Validation Message */}
+                            {!patientId && tokenForm.guest_name && (
+                                <p className="text-[10px] text-red-500 mb-4 bg-red-50 p-2 rounded border border-red-100">
+                                    ⚠️ Patient record not found. Use <strong>Quick Reg</strong> to create an account before issuing a token.
+                                </p>
+                            )}
+
                             <div className="flex gap-3">
                                 <button
                                     type="submit"
-                                    className="flex-1 bg-purple-700 text-white py-2 rounded-lg hover:bg-purple-800 transition font-semibold"
+                                    disabled={!patientId} // 🟢 Prevents issuing token for unregistered patients
+                                    className={`flex-1 py-2 rounded-lg font-semibold transition ${
+                                        patientId 
+                                        ? 'bg-purple-700 text-white hover:bg-purple-800 shadow-md' 
+                                        : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                    }`}
                                 >
-                                    Issue Token
+                                    {patientId ? 'Issue & Pay' : 'Register First'}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setShowIssueToken(false)
-                                        setPatientId(null)
-                                        setSearchMessage('')
-                                        setTokenForm(prev => ({
-                                            ...prev,
+                                        setShowIssueToken(false);
+                                        setPatientId(null); // 🟢 Clear selected patient
+                                        setSearchMessage(''); // 🟢 Clear search status[cite: 1]
+                                        setTokenForm({
                                             guest_name: '',
                                             urgency: 'normal',
+                                            phone: '',
+                                            address: '',
+                                            doctor: '',
                                             is_appointment: false,
-                                        }))
+                                        });
                                     }}
                                     className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300 transition font-semibold"
                                 >
@@ -656,10 +928,18 @@ function ReceptionistDashboard() {
                         </form>
                     </div>
                 </div>
-            )}   
+            )}
+            {/* Record Detail Modal[cite: 1] */}
+            {selectedPrescription && (
+                <PrescriptionDetailModal 
+                    prescription={selectedPrescription} 
+                    onClose={() => setSelectedPrescription(null)} 
+                    role="staff" 
+                />
+            )} 
      </div>
     
-    )
+    );
 }
 
 export default ReceptionistDashboard
