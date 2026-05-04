@@ -1,83 +1,60 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react';
 
-// 1. CHANGED: renamed doctorId to 'id' and added 'type'
-const useQueueSocket = (id, type = 'queues') => { 
-    const [queueData, setQueueData] = useState([])
-    const [connected, setConnected] = useState(false)
-    const socketRef = useRef(null)
-    const reconnectRef = useRef(null)
+const useQueueSocket = (identifier, type = 'notifications') => {
+    const [queueData, setQueueData] = useState([]);
+    const [connected, setConnected] = useState(false);
+    const socketRef = useRef(null);
 
     useEffect(() => {
-        // 2. CHANGED: using 'id' instead of 'doctorId'
-        if (!id) return
-
-        if (reconnectRef.current) {
-            clearTimeout(reconnectRef.current)
+        if (!identifier) {
+            setQueueData([]);
+            setConnected(false);
+            return;
         }
 
-        if (socketRef.current) {
-            socketRef.current.onclose = null
-            socketRef.current.close()
-        }
-
-        const connectWebSocket = () => {
-            // 3. EXACT CHANGE: Dynamic URL to handle /queues/ or /notifications/
-            const ws = new WebSocket(
-                `ws://127.0.0.1:8000/ws/${type}/${id}/`
-            )
+        const connect = () => {
+            const ws = new WebSocket(`ws://127.0.0.1:8000/ws/${type}/${identifier}/`);
 
             ws.onopen = () => {
-                console.log(`WebSocket connected to ${type}:`, id)
-                setConnected(true)
-            }
+                console.log(`✅ WebSocket Connected: ${type}/${identifier}`);
+                setConnected(true);
+            };
 
-            ws.onmessage = (event) => {
-                const data = JSON.parse(event.data)
-                // 4. ADDED: Handlers for both types of messages
-                if (data.type === 'queue_update') {
-                    setQueueData(data.data)
-                } else if (data.type === 'token_notification') {
-                    setQueueData(data) // Send the ping to the dashboard
+            ws.onmessage = (e) => {
+                try {
+                    const data = JSON.parse(e.data);
+                    console.log("📨 Received from WebSocket:", data);
+
+                    if (data.type === 'queue_update') {
+                        console.log("🔄 Queue data updated!", data.data);
+                        setQueueData(data.data || []);
+                    } 
+                    else if (data.type === 'token_notification') {
+                        console.log("🔔 Token notification received");
+                        window.dispatchEvent(new Event("syncDashboard"));
+                    }
+                } catch (err) {
+                    console.error("❌ Error parsing message:", err);
                 }
-            }
+            };
 
             ws.onclose = () => {
-                console.log('WebSocket disconnected:', id)
-                setConnected(false)
-                reconnectRef.current = setTimeout(connectWebSocket, 3000)
-            }
+                console.log(`❌ Disconnected from ${type}/${identifier}`);
+                setConnected(false);
+                setTimeout(connect, 2000); // auto reconnect
+            };
 
-            ws.onerror = (error) => {
-                console.error('WebSocket error:', error)
-                ws.close()
-            }
+            socketRef.current = ws;
+        };
 
-            socketRef.current = ws
-        }
-
-        connectWebSocket()
+        connect();
 
         return () => {
-            if (reconnectRef.current) {
-                clearTimeout(reconnectRef.current)
-            }
-            if (socketRef.current) {
-                socketRef.current.onclose = null
-                socketRef.current.close()
-            }
-        }
-    }, [id, type]) // 5. CHANGED: dependencies updated
+            if (socketRef.current) socketRef.current.close();
+        };
+    }, [identifier, type]);
 
-    const requestRefresh = () => {
-        if (socketRef.current &&
-            socketRef.current.readyState === WebSocket.OPEN) {
-            socketRef.current.send(JSON.stringify({
-                type: 'refresh'
-            }))
-        }
-    }
+    return { queueData, connected };
+};
 
-    return { queueData, connected, requestRefresh }
-}
-
-export default useQueueSocket
+export default useQueueSocket;
