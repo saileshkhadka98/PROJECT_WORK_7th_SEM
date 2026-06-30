@@ -7,11 +7,36 @@ Backend/__pycache__/
 Frontend/node_modules/
 Frontend/dist/
 
+# Environment variables - NEVER commit .env files
+.env
+.env.local
+.env.*.local
+Frontend/.env.local
+Backend/.env.local
+
 # System files
 .DS_Store
 
-#Environment variables
-.env
-
 # All pycache files
 **/__pycache__/
+
+# IDE specific
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ==================== STAR ADMIN TEMPLATE ====================
+# Ignore large vendor files from BootstrapDash Star Admin
+static/admin/dist/assets/vendors/*
+static/admin/dist/assets/images/*
+static/admin/dist/documentation.html
+static/admin/dist/*.html
+
+# Ignore minified/generated files
+static/admin/dist/assets/css/*.min.css
+static/admin/dist/assets/js/*.min.js
+
+# Ignore collected static files
+staticfiles/
