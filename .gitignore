@@ -40,3 +40,4 @@ static/admin/dist/assets/js/*.min.js
 
 # Ignore collected static files
 staticfiles/
+Backend/static/admin/
