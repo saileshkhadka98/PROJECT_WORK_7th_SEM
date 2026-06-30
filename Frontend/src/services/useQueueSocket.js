@@ -12,8 +12,14 @@ const useQueueSocket = (identifier, type = 'notifications') => {
             return;
         }
 
+        // Clear queue data when identifier changes to prevent showing stale data
+        setQueueData([]);
+
+        let isCurrent = true; // Flag to track if this is the current effect run
+
         const connect = () => {
-            const ws = new WebSocket(`ws://127.0.0.1:8000/ws/${type}/${identifier}/`);
+            const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws';
+            const ws = new WebSocket(`${wsUrl}/${type}/${identifier}/`);
 
             ws.onopen = () => {
                 console.log(`✅ WebSocket Connected: ${type}/${identifier}`);
@@ -21,6 +27,9 @@ const useQueueSocket = (identifier, type = 'notifications') => {
             };
 
             ws.onmessage = (e) => {
+                // Only update state if this is still the current effect run
+                if (!isCurrent) return;
+
                 try {
                     const data = JSON.parse(e.data);
                     console.log("📨 Received from WebSocket:", data);
@@ -28,7 +37,7 @@ const useQueueSocket = (identifier, type = 'notifications') => {
                     if (data.type === 'queue_update') {
                         console.log("🔄 Queue data updated!", data.data);
                         setQueueData(data.data || []);
-                    } 
+                    }
                     else if (data.type === 'token_notification') {
                         console.log("🔔 Token notification received");
                         window.dispatchEvent(new Event("syncDashboard"));
@@ -41,7 +50,10 @@ const useQueueSocket = (identifier, type = 'notifications') => {
             ws.onclose = () => {
                 console.log(`❌ Disconnected from ${type}/${identifier}`);
                 setConnected(false);
-                setTimeout(connect, 2000); // auto reconnect
+                // Only attempt reconnect if this is still the current effect run
+                if (isCurrent) {
+                    setTimeout(connect, 2000);
+                }
             };
 
             socketRef.current = ws;
@@ -50,6 +62,7 @@ const useQueueSocket = (identifier, type = 'notifications') => {
         connect();
 
         return () => {
+            isCurrent = false; // Mark as not current before cleanup
             if (socketRef.current) socketRef.current.close();
         };
     }, [identifier, type]);

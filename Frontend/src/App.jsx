@@ -12,6 +12,7 @@ import UpdatePrescriptionPage from './pages/UpdatePrescriptionPage'
 import VerifyEmail from './pages/VerifyEmail';
 import PasswordResetRequest from './pages/PasswordResetRequest';
 import PasswordResetConfirm from './pages/PasswordResetConfirm';
+import PaymentSuccess from './pages/PaymentSuccess';
 
 function App() {
     return (
@@ -71,11 +72,21 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
-                <Route
-                    path="/update-prescription/:prescriptionId"
+
+                <Route 
+                    path="/update-prescription/:prescriptionId" 
                     element={
                         <ProtectedRoute allowedRole="doctor">
                             <UpdatePrescriptionPage />
+                        </ProtectedRoute>
+                    } 
+                />
+                {/* Payment Success Route */}
+                <Route
+                    path="/payment/success"
+                    element={
+                        <ProtectedRoute allowedRole="patient">
+                            <PaymentSuccess />
                         </ProtectedRoute>
                     }
                 />

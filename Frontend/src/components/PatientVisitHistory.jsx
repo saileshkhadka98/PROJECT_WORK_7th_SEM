@@ -9,12 +9,12 @@ const PatientVisitHistory = ({ isStaff = false, onViewPrescription }) => {
     const loadHistory = useCallback(async (query = "") => {
         setLoading(true);
         try {
-            const url = query 
-                ? `/medical/visit-history/?search=${encodeURIComponent(query)}` 
+            const url = query
+                ? `/medical/visit-history/?search=${encodeURIComponent(query)}`
                 : `/medical/visit-history/`;
-            
+
             const res = await API.get(url);
-            
+
             if (Array.isArray(res.data)) {
                 // Filter out cancelled visits as per original requirement[cite: 5]
                 const relevantData = res.data.filter(item => item.status !== "cancelled");
@@ -24,11 +24,11 @@ const PatientVisitHistory = ({ isStaff = false, onViewPrescription }) => {
             }
         } catch (err) {
             console.error("History fetch error:", err);
-            setHistory([]); 
+            setHistory([]);
         } finally {
             setLoading(false);
         }
-    }, []); 
+    }, []);
 
     useEffect(() => {
         loadHistory();
@@ -49,18 +49,18 @@ const PatientVisitHistory = ({ isStaff = false, onViewPrescription }) => {
                     </h3>
                     <p className="text-sm text-gray-500">View and track past clinical consultations</p>
                 </div>
-                
+
                 {isStaff && (
                     <div className="flex gap-2 w-full md:w-auto">
-                        <input 
-                            type="text" 
-                            placeholder="Search Name or Phone..." 
+                        <input
+                            type="text"
+                            placeholder="Search Name or Phone..."
                             className="flex-1 md:w-64 border border-gray-300 rounded-lg px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             onKeyDown={handleKeyDown}
                         />
-                        <button 
+                        <button
                             onClick={() => loadHistory(search)}
                             className="bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-blue-800 transition"
                         >
@@ -77,18 +77,17 @@ const PatientVisitHistory = ({ isStaff = false, onViewPrescription }) => {
                             <th className="py-4 px-3">Date</th>
                             {isStaff && <th className="py-4 px-3">Patient</th>}
                             <th className="py-4 px-3">Doctor</th>
-                            <th className="py-4 px-3">Payment</th>
                             <th className="py-4 px-3 text-center">Medical Records</th>
                         </tr>
                     </thead>
                     <tbody className="text-gray-700 text-sm">
                         {loading ? (
                             <tr>
-                                <td colSpan={isStaff ? 5 : 4} className="py-12 text-center text-gray-400 italic">Fetching records...</td>
+                                <td colSpan={isStaff ? 4 : 3} className="py-12 text-center text-gray-400 italic">Fetching records...</td>
                             </tr>
                         ) : history.length === 0 ? (
                             <tr>
-                                <td colSpan={isStaff ? 5 : 4} className="py-12 text-center text-gray-400 italic bg-gray-50">No records found.</td>
+                                <td colSpan={isStaff ? 4 : 3} className="py-12 text-center text-gray-400 italic bg-gray-50">No records found.</td>
                             </tr>
                         ) : (
                             history.map((item) => (
@@ -103,15 +102,10 @@ const PatientVisitHistory = ({ isStaff = false, onViewPrescription }) => {
                                         </td>
                                     )}
                                     <td className="py-4 px-3 text-blue-800 font-medium">{item.doctor}</td>
-                                    <td className="py-4 px-3">
-                                        <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${item.paid ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                                            {item.paid ? '✓ PAID' : 'PENDING'}
-                                        </span>
-                                    </td>
                                     <td className="py-4 px-3 text-center">
                                         {/* CRITICAL FIX: Only show and trigger if has_prescription AND prescription_id is present[cite: 5] */}
                                         {item.has_prescription && item.prescription_id ? (
-                                            <button 
+                                            <button
                                                 onClick={() => onViewPrescription(item.prescription_id)}
                                                 className="text-blue-600 font-bold hover:underline"
                                             >

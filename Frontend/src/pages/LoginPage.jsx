@@ -25,6 +25,7 @@ function LoginPage() {
     try {
       const response = await API.post("/auth/login/", formData);
       localStorage.setItem("token", response.data.access);
+      
       localStorage.setItem("role", response.data.role);
       localStorage.setItem("username", response.data.username);
       localStorage.setItem("user_id", response.data.user_id || response.data.id);
@@ -138,7 +139,7 @@ function LoginPage() {
                       name="password"
                       value={formData.password}
                       onChange={handleChange}
-                      placeholder="••••••••"
+                      placeholder="Enter your password"
                       className="w-full border border-slate-200 rounded-xl px-4 py-3.5 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all outline-none bg-slate-50/50"
                       required
                     />

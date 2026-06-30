@@ -94,7 +94,7 @@ function RegisterPage() {
                     <div className="space-y-5">
                         <div className="flex items-center gap-4 bg-white/10 p-4 rounded-xl backdrop-blur-md border border-white/20">
                             <span className="material-icons text-blue-200">event_note</span>
-                            <span className="text-sm font-medium">Remote Appointment Booking</span>
+                            <span className="text-sm font-medium">Online Appointment Booking</span>
                         </div>
                         <div className="flex items-center gap-4 bg-white/10 p-4 rounded-xl backdrop-blur-md border border-white/20">
                             <span className="material-icons text-blue-200">hourglass_top</span>

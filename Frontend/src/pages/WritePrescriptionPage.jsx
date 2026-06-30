@@ -1,49 +1,46 @@
-import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import API from '../services/api'
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import API from '../services/api';
+import DashboardLayout from '../components/DashboardLayout';
 
 function WritePrescriptionPage() {
-    const navigate = useNavigate()
-    const { appointmentId, patientId } = useParams()
-    const [loading, setLoading] = useState(false)
-    const [message, setMessage] = useState('')
-    const [error, setError] = useState('')
-    const [medicines, setMedicines] = useState([
-        { name: '', dosage: '', frequency: '', duration: '' }
-    ])
+    const navigate = useNavigate();
+    const { appointmentId, patientId } = useParams();
+    const [loading, setLoading] = useState(false);
+    const [message, setMessage] = useState('');
+    const [error, setError] = useState('');
+    const [medicines, setMedicines] = useState([{ name: '', dosage: '', frequency: '', duration: '' }]);
     const [formData, setFormData] = useState({
         symptoms: '',
         diagnosis: '',
         instructions: '',
         follow_up_date: '',
-    })
+    });
+    const [profile, setProfile] = useState(null);
 
     const handleFormChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value })
-    }
+        setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
 
     const handleMedicineChange = (index, field, value) => {
-        const updated = [...medicines]
-        updated[index][field] = value
-        setMedicines(updated)
-    }
+        const updated = [...medicines];
+        updated[index][field] = value;
+        setMedicines(updated);
+    };
 
     const addMedicine = () => {
-        setMedicines([
-            ...medicines,
-            { name: '', dosage: '', frequency: '', duration: '' }
-        ])
-    }
+        setMedicines([...medicines, { name: '', dosage: '', frequency: '', duration: '' }]);
+    };
 
     const removeMedicine = (index) => {
-        if (medicines.length === 1) return
-        setMedicines(medicines.filter((_, i) => i !== index))
-    }
+        if (medicines.length === 1) return;
+        setMedicines(medicines.filter((_, i) => i !== index));
+    };
 
     const handleSubmit = async (e) => {
-        e.preventDefault()
-        setLoading(true)
-        setError('')
+        e.preventDefault();
+        setLoading(true);
+        setError('');
         try {
             const payload = {
                 symptoms: formData.symptoms,
@@ -51,55 +48,44 @@ function WritePrescriptionPage() {
                 medicines: medicines,
                 instructions: formData.instructions,
                 follow_up_date: formData.follow_up_date || null,
-            }
+            };
 
-            // CRITICAL: Ensure payload matches the updated backend logic[cite: 4]
             if (appointmentId && appointmentId !== "undefined") {
-                payload.appointment = Number(appointmentId)
-            } 
-            
-            // For Walk-ins or patients without appointments, we must send patient ID[cite: 4]
+                payload.appointment = Number(appointmentId);
+            }
             if (patientId && patientId !== "undefined") {
-                payload.patient = Number(patientId)
+                payload.patient = Number(patientId);
             }
 
-            // Hit the corrected medical write endpoint[cite: 4]
-            await API.post('/medical/write/', payload)
-            
-            setMessage('Prescription written successfully! ✅')
-            setTimeout(() => {
-                navigate('/doctor-dashboard')
-            }, 2000)
+            await API.post('/medical/write/', payload);
+            setMessage('Prescription written successfully! ✅');
+            setTimeout(() => navigate('/doctor-dashboard'), 2000);
         } catch (err) {
-            setError(err.response?.data?.error || 'Failed to write prescription. Please try again.')
+            setError(err.response?.data?.error || 'Failed to write prescription. Please try again.');
         } finally {
-            setLoading(false)
+            setLoading(false);
         }
-    }
+    };
 
     return (
-        <div className="min-h-screen bg-gray-50 flex">
-            {/* Sidebar (Restored Original) */}
-            <div className="w-64 bg-emerald-900 text-white flex flex-col min-h-screen fixed">
-                <div className="p-6 border-b border-emerald-800">
-                    <h1 className="text-xl font-bold">Smart Clinic</h1>
-                    <p className="text-emerald-400 text-sm mt-1">Doctor Portal</p>
-                </div>
-                <nav className="flex-1 p-4 space-y-2">
-                    <button onClick={() => navigate('/doctor-dashboard')} className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-emerald-300 hover:bg-emerald-800">🗓️ My Schedule</button>
-                    <button onClick={() => navigate('/doctor-dashboard')} className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-emerald-300 hover:bg-emerald-800">🎫 Queue View</button>
-                    <button onClick={() => navigate('/doctor-dashboard')} className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-emerald-300 hover:bg-emerald-800">💊 Prescriptions</button>
-                </nav>
-                <div className="p-4 border-t border-emerald-800">
-                    <button onClick={() => navigate('/doctor-dashboard')} className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-emerald-800 transition">
-                        <div className="w-9 h-9 bg-emerald-600 rounded-full flex items-center justify-center text-white font-bold text-lg">←</div>
-                        <div className="text-left"><p className="text-white font-semibold text-sm">Back to Dashboard</p></div>
-                    </button>
-                </div>
-            </div>
-
-            {/* Main Content */}
-            <div className="ml-64 flex-1 p-8">
+        <DashboardLayout
+            role="doctor"
+            profile={profile}
+            sidebarContent={
+                <>
+                    <div className="p-6 border-b border-emerald-800">
+                        <h1 className="text-xl font-bold">Smart Clinic</h1>
+                        <p className="text-emerald-400 text-sm mt-1">Doctor Portal</p>
+                    </div>
+                    <nav className="flex-1 p-4 space-y-2">
+                        <button onClick={() => navigate('/doctor-dashboard')} className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-emerald-300 hover:bg-emerald-800">🗓️ My Schedule</button>
+                        <button onClick={() => navigate('/doctor-dashboard')} className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-emerald-300 hover:bg-emerald-800">🎫 Queue View</button>
+                        <button onClick={() => navigate('/doctor-dashboard')} className="w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-3 text-emerald-300 hover:bg-emerald-800">💊 Prescriptions</button>
+                    </nav>
+                </>
+            }
+        >
+            <div className="max-w-3xl mx-auto">
                 <div className="mb-8">
                     <h2 className="text-2xl font-bold text-gray-800">Write Prescription ✍️</h2>
                     <p className="text-gray-500 mt-1">
@@ -139,7 +125,7 @@ function WritePrescriptionPage() {
                                             <button type="button" onClick={() => removeMedicine(index)} className="text-red-500 hover:text-red-700 text-sm font-semibold">Remove</button>
                                         )}
                                     </div>
-                                    <div className="grid grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                         <div>
                                             <label className="block text-gray-600 text-sm mb-1">Medicine Name</label>
                                             <input type="text" value={med.name} onChange={(e) => handleMedicineChange(index, 'name', e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 text-sm" placeholder="e.g. Paracetamol" required />
@@ -175,13 +161,15 @@ function WritePrescriptionPage() {
                     </div>
 
                     <div className="flex gap-3">
-                        <button type="submit" disabled={loading} className="flex-1 bg-emerald-700 text-white py-3 rounded-lg hover:bg-emerald-800 transition font-semibold disabled:opacity-50">{loading ? 'Saving...' : 'Write Prescription'}</button>
+                        <button type="submit" disabled={loading} className="flex-1 bg-emerald-700 text-white py-3 rounded-lg hover:bg-emerald-800 transition font-semibold disabled:opacity-50">
+                            {loading ? 'Saving...' : 'Write Prescription'}
+                        </button>
                         <button type="button" onClick={() => navigate('/doctor-dashboard')} className="flex-1 bg-gray-200 text-gray-700 py-3 rounded-lg hover:bg-gray-300 transition font-semibold">Cancel</button>
                     </div>
                 </form>
             </div>
-        </div>
-    )
+        </DashboardLayout>
+    );
 }
 
 export default WritePrescriptionPage;
