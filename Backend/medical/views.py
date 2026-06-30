@@ -10,6 +10,7 @@ from queues.models import Token # Cross-app import for history
 from .serializers import PrescriptionSerializer, UpdatePrescriptionRequestSerializer
 from accounts.models import Patient
 from appointments.models import Appointment
+from payments.models import Payment
 
 class PrescriptionDetailView(APIView):
 
@@ -270,13 +271,12 @@ class PatientVisitHistoryView(APIView):
         tags=['Medical'],
         summary='Get patient visit history',
         description='''
-            Returns combined visit history:
+            Returns visit history for tokens (queue visits):
 
             Includes:
             - Queue tokens
             - Appointment linkage
             - Prescription availability
-            - Payment status
 
             Behavior:
             - Patients → see their own history
@@ -318,37 +318,42 @@ class PatientVisitHistoryView(APIView):
         user_role = getattr(request.user, 'role', '').lower()
         is_privileged = request.user.is_staff or user_role == 'receptionist'
 
+        # Get tokens based on privileges and search
         if is_privileged:
             tokens = Token.objects.filter(
-                models.Q(guest_name__icontains=search_query) | 
+                models.Q(guest_name__icontains=search_query) |
                 models.Q(patient__user__username__icontains=search_query)
             ) if search_query else Token.objects.all()
         else:
             patient_profile = getattr(request.user, 'patient_profile', None)
             tokens = Token.objects.filter(patient=patient_profile) if patient_profile else Token.objects.none()
 
+        # Prefetch related data for tokens to avoid N+1 queries
         tokens = tokens.select_related('doctor__user', 'patient__user', 'appointment').order_by('-issued_at')
-        
+
         history = []
+
+        # Process tokens
         for t in tokens:
             rx = None
             # Fix: Try Appointment match first[cite: 3]
             if t.appointment:
                 rx = Prescription.objects.filter(appointment=t.appointment).first()
-            
+
             # Fix: Match Walk-in/QuickReg only if patient profile exists[cite: 3]
             # This prevents the "ID 9" bug for empty guest profiles.
             if not rx and t.patient:
                 rx = Prescription.objects.filter(
-                    patient=t.patient, 
-                    doctor=t.doctor, 
+                    patient=t.patient,
+                    doctor=t.doctor,
+                    appointment__isnull=True,
                     issued_at__date=t.issued_at.date()
                 ).first()
-            
+
             p_phone = getattr(t.patient, 'phone', getattr(t.patient, 'phone_number', "N/A")) if t.patient else "N/A"
-            
+
             history.append({
-                'id': t.id,
+                'id': t.id,  # Use original token ID
                 'date': t.issued_at.date(),
                 'token_number': t.token_number,
                 'patient_name': t.guest_name or (t.patient.user.username if t.patient else "Guest"),
@@ -358,7 +363,10 @@ class PatientVisitHistoryView(APIView):
                 'paid': t.fee_paid,
                 'status': t.status,
                 'has_prescription': rx is not None,
-                'prescription_id': rx.id if rx else None 
+                'prescription_id': rx.id if rx else None
             })
-            
+
+        # Sort history by date descending (most recent first)
+        history.sort(key=lambda x: x['date'], reverse=True)
+
         return Response(history, status=status.HTTP_200_OK)

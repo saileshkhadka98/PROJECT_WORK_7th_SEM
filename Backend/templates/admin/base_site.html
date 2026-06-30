@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block extrahead %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'admin/css/base.css' %}">
+<link rel="stylesheet" href="{% static 'admin/css/responsive.css' %}">
+<style>
+    /* Clean up default Django heading headers conflicting with our new template */
+    #header, .breadcrumbs { display: none !important; }
+    div.breadcrumbs { display: none; }
+    .object-tools { margin-bottom: 20px; list-style: none; padding-left: 0; display: flex; gap: 10px; }
+    .object-tools a { border-radius: 4px; padding: 6px 12px; font-weight: bold; text-decoration: none; font-size: 13px; background: #4B49AC; color: white !important; }
+    input[type="submit"] { background: #1F3BB3 !important; color: white !important; border: none; padding: 8px 20px; border-radius: 4px; font-weight: bold; }
+    .module h2 { background: #4B49AC !important; color: white !important; padding: 10px; border-radius: 4px; font-size: 16px; margin-bottom: 15px; }
+</style>
+{% block blockbots %}{% endblock %}
+{% endblock %}

@@ -71,6 +71,15 @@ class Doctor(models.Model):
     # --- ADDED: Consultation fee for this specific doctor ---
     consultation_fee = models.DecimalField(max_digits=10, decimal_places=2, default=500.00)
 
+    #  NMC Registration Number
+    nmc_registration_number = models.CharField(
+        max_length=50,
+        unique=True,
+        blank=True,
+        null=True,
+        help_text="Nepal Medical Council Registration Number"
+    )
+
     def clean(self):
         from django.core.exceptions import ValidationError
         if self.user.role != 'doctor':
@@ -117,7 +126,6 @@ def create_profile_and_send_email(sender, instance, created, **kwargs):
             Receptionist.objects.get_or_create(user=instance)
         elif instance.role == 'patient':
             # ADD THIS: Ensures every registered patient gets a profile
-            from .models import Patient
             Patient.objects.get_or_create(user=instance)
 
         # 2. Trigger the Verification Email

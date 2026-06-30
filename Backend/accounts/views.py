@@ -113,11 +113,12 @@ class LoginView(APIView):
 
 
 class MeView(APIView):
+    permission_classes = [IsAuthenticated]
 
     @extend_schema(
         tags=['Authentication'],
         summary='Get current user',
-        description='Returns authenticated user profile information.',
+        description='Returns authenticated user profile information with role-specific details.',
         responses={
             200: {
                 'type': 'object',
@@ -126,6 +127,9 @@ class MeView(APIView):
                     'username': {'type': 'string'},
                     'email': {'type': 'string'},
                     'role': {'type': 'string'},
+                    'nmc_registration_number': {'type': 'string', 'nullable': True},
+                    'specialization': {'type': 'string', 'nullable': True},
+                    # ... other fields
                 }
             }
         }
@@ -133,12 +137,29 @@ class MeView(APIView):
 
     def get(self, request):
         user = request.user
-        return Response({
+        data = {
             'id': user.id,
             'username': user.username,
             'email': user.email,
             'role': user.role,
-        }, status=status.HTTP_200_OK)
+        }
+
+        # extra fields for Doctor
+        if user.role == 'doctor':
+            try:
+                doctor = user.doctor_profile
+                data.update({
+                    'nmc_registration_number': doctor.nmc_registration_number,
+                    'specialization': doctor.specialization,
+                    'phone': doctor.phone,
+                    'room_number': doctor.room_number,
+                    'is_available': doctor.is_available,
+                    'consultation_fee': str(doctor.consultation_fee),
+                })
+            except Doctor.DoesNotExist:
+                pass  # No doctor profile linked
+
+        return Response(data, status=status.HTTP_200_OK)
 
 
 class DoctorListView(APIView):

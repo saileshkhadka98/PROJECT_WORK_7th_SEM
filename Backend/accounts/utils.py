@@ -1,3 +1,5 @@
+import os
+
 from django.core.mail import send_mail
 from django.conf import settings
 from django.utils.http import urlsafe_base64_encode
@@ -9,7 +11,7 @@ def send_verification_email(user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     
     # Points to your Vite Frontend
-    verification_url = f"http://localhost:5173/verify-email/{uid}/{token}/"
+    verification_url = f"{os.getenv('FRONTEND_URL', 'http://localhost:5173')}/verify-email/{uid}/{token}/"
     
     subject = 'Verify your Smart Clinic Account'
     message = f'Hi {user.username}, please click the link to verify your account: {verification_url}'

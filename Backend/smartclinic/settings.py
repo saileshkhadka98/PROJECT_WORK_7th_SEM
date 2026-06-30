@@ -25,12 +25,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-f(z1#1s1yd7$6b8u4i7yxdfaf1xih&q5pt7!l1r5aa#a$^of-$'
+SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-dev-key-change-in-production')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 
 # Application definition
@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'queues',
     'medical',
     'notifications',
+    'payments',
 ]
 
 MIDDLEWARE = [
@@ -76,7 +77,7 @@ ROOT_URLCONF = 'smartclinic.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -94,15 +95,15 @@ WSGI_APPLICATION = 'smartclinic.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-# New (PostgreSQL):
+# PostgreSQL Configuration
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'smart_clinic',
-        'USER': 'postgres',
-        'PASSWORD': 'postgres123',  # your password
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.getenv('DB_NAME', 'smart_clinic'),
+        'USER': os.getenv('DB_USER', 'postgres'),
+        'PASSWORD': os.getenv('DB_PASSWORD', 'postgres123'),
+        'HOST': os.getenv('DB_HOST', 'localhost'),
+        'PORT': os.getenv('DB_PORT', '5432'),
     }
 }
 
@@ -142,6 +143,19 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+STATICFILES_DIRS = [BASE_DIR / 'static',]
+# STATIC_ROOT is where collectstatic will collect static files for deployment
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+
+LOGOUT_REDIRECT_URL = '/admin/login/'
+LOGIN_REDIRECT_URL = '/admin/'
+LOGIN_URL = '/admin/login/'
+
+
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -160,11 +174,18 @@ REST_FRAMEWORK = {
 }
 
 #CORS settings
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",   # React Vite default port
-    "http://127.0.0.1:5173",
-    
-]
+# Configure CORS origins via environment variable for flexibility
+# Format: CORS_ALLOWED_ORIGINS="http://domain1.com,http://domain2.com"
+cors_origins_env = os.getenv('CORS_ALLOWED_ORIGINS')
+if cors_origins_env:
+    CORS_ALLOWED_ORIGINS = [origin.strip() for origin in cors_origins_env.split(',')]
+else:
+    # Default development origins
+    CORS_ALLOWED_ORIGINS = [
+        "http://localhost:5173",   # React Vite default port
+        "http://127.0.0.1:5173",
+        "http://10.32.17.218:5173",
+    ]
 
 
 
@@ -187,6 +208,21 @@ CHANNEL_LAYERS = {
         },
     },
 }
+
+# =========================
+# PRODUCTION SECURITY SETTINGS
+# =========================
+if not DEBUG:
+    SECURE_BROWSER_XSS_FILTER = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_SECONDS = 31536000  # 1 year
+    SECURE_REDIRECT_EXEMPT = []
+    SECURE_SSL_REDIRECT = True  # Enable if using SSL/TLS
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 # =========================
 # DRF CORE SETTINGS
 # =========================
@@ -269,9 +305,9 @@ BSc. CSIT 7th Semester, 2026
 
 # Email Configuration for Smart Clinic Verification
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
 
 # Safely pulling from your .env file
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
@@ -279,3 +315,34 @@ EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
 
 # This is the name people will see in their inbox
 DEFAULT_FROM_EMAIL = f"Smart Clinic Nepal <{EMAIL_HOST_USER}>"
+
+
+
+
+# ====================== KHALTI PAYMENT GATEWAY ======================
+
+
+#load_dotenv()   # Load environment variables
+
+# Khalti Configuration - Support both sandbox and production
+KHALTI_ENV = os.getenv('KHALTI_ENV', 'sandbox')  # 'sandbox' or 'production'
+
+if KHALTI_ENV == 'production':
+    KHALTI_CONFIG = {
+        'SECRET_KEY': os.getenv('KHALTI_SECRET_KEY'),
+        'PUBLIC_KEY': os.getenv('KHALTI_PUBLIC_KEY'),
+        'INITIATE_URL': 'https://khalti.com/api/v2/epayment/initiate/',
+        'LOOKUP_URL': 'https://khalti.com/api/v2/epayment/lookup/',
+        'SUCCESS_URL': os.getenv('SUCCESS_URL', 'http://localhost:5173/payment/success'),
+        'WEBSITE_URL': os.getenv('FRONTEND_URL', 'http://localhost:5173'),
+    }
+else:
+    # Sandbox/Development
+    KHALTI_CONFIG = {
+        'SECRET_KEY': os.getenv('KHALTI_SECRET_KEY'),
+        'PUBLIC_KEY': os.getenv('KHALTI_PUBLIC_KEY'),
+        'INITIATE_URL': 'https://dev.khalti.com/api/v2/epayment/initiate/',
+        'LOOKUP_URL': 'https://dev.khalti.com/api/v2/epayment/lookup/',
+        'SUCCESS_URL': os.getenv('SUCCESS_URL', 'http://localhost:5173/payment/success'),
+        'WEBSITE_URL': os.getenv('FRONTEND_URL', 'http://localhost:5173'),
+    }

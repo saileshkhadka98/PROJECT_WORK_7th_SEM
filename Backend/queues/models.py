@@ -7,6 +7,7 @@ from appointments.models import Appointment
 class Token(models.Model):
     URGENCY_CHOICES = (
         ('emergency', 'Emergency'),
+        ('appointment', 'Appointment'),
         ('normal', 'Normal'),
         ('routine', 'Routine'),
     )

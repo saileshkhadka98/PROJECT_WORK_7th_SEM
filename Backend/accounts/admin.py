@@ -19,6 +19,8 @@ class PatientAdmin(admin.ModelAdmin):
 
 
 class DoctorAdmin(admin.ModelAdmin):
+    list_display = ['user', 'specialization', 'nmc_registration_number', 'is_available']
+    search_fields = ['user__username', 'specialization', 'nmc_registration_number']
     def save_model(self, request, obj, form, change):
         if obj.user.role != 'doctor':
             from django.contrib import messages

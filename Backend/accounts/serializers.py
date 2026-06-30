@@ -55,6 +55,7 @@ class DoctorSerializer(serializers.ModelSerializer):
             'room_number',
             'is_available',
             'phone',
+            'nmc_registration_number'
         )
     def get_username(self, obj):
         return obj.user.username

@@ -35,6 +35,7 @@ urlpatterns = [
     path('api/queues/', include('queues.urls')),
     path('api/medical/', include('medical.urls')),
     path('api/notifications/', include('notifications.urls')), 
+    path('api/payments/', include('payments.urls')),  
 
 
    # Swagger URLs

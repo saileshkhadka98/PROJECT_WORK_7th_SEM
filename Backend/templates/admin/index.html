@@ -1,0 +1,174 @@
+{% load static i18n %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>Smart Clinic Admin</title>
+    
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/feather/feather.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/mdi/css/materialdesignicons.min.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/ti-icons/css/themify-icons.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/font-awesome/css/font-awesome.min.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/typicons/typicons.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/simple-line-icons/css/simple-line-icons.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/css/vendor.bundle.base.css' %}">
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/vendors/bootstrap-datepicker/bootstrap-datepicker.min.css' %}">
+    
+    <link rel="stylesheet" href="{% static 'admin/dist/assets/css/style.css' %}">
+    <link rel="shortcut icon" href="{% static 'admin/dist/assets/images/favicon.png' %}" />
+  </head>
+  <body class="with-welcome-text">
+    <div class="container-scroller">
+      
+      <nav class="navbar default-layout col-lg-12 col-12 p-0 fixed-top d-flex align-items-top flex-row">
+        <div class="text-center navbar-brand-wrapper d-flex align-items-center justify-content-start">
+          <div class="me-3">
+            <button class="navbar-toggler navbar-toggler align-self-center" type="button" data-bs-toggle="minimize">
+              <span class="icon-menu"></span>
+            </button>
+          </div>
+          <div>
+            <a class="navbar-brand brand-logo" href="{% url 'admin:index' %}">
+              <span class="fw-bold text-primary" style="font-size: 14px; letter-spacing: 0.5px; white-space: nowrap;">SMART CLINIC</span>
+            </a>
+          </div>
+        </div>
+        <div class="navbar-menu-wrapper d-flex align-items-top">
+          <ul class="navbar-nav">
+            <li class="nav-item fw-semibold d-none d-lg-block ms-0">
+              <h1 class="welcome-text">Welcome, <span class="text-black fw-bold">{% firstof user.get_short_name user.get_username %}</span></h1>
+            </li>
+          </ul>
+          <ul class="navbar-nav ms-auto">
+            <li class="nav-item dropdown d-none d-lg-block user-dropdown">
+              <form action="{% url 'admin:logout' %}" method="post" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="dropdown-item border-0 bg-transparent py-2">
+                 <i class="dropdown-item-icon mdi mdi-power text-primary me-2"></i>Sign Out
+                </button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </nav>
+      
+      <div class="container-fluid page-body-wrapper">
+        <nav class="sidebar sidebar-offcanvas" id="sidebar">
+          <ul class="nav">
+            <li class="nav-item">
+              <a class="nav-link" href="{% url 'admin:index' %}">
+                <i class="mdi mdi-grid-large menu-icon"></i>
+                <span class="menu-title">Dashboard</span>
+              </a>
+            </li>
+            <li class="nav-item nav-category">Applications & Models</li>
+            
+            {% if app_list %}
+              {% for app in app_list %}
+                <li class="nav-item">
+                  <a class="nav-link" data-bs-toggle="collapse" href="#auth-{{ app.app_label }}" aria-expanded="false">
+                    <i class="menu-icon mdi mdi-folder-outline"></i>
+                    <span class="menu-title">{{ app.name }}</span>
+                    <i class="menu-arrow"></i>
+                  </a>
+                  <div class="collapse" id="auth-{{ app.app_label }}">
+                    <ul class="nav flex-column sub-menu">
+                      {% for model in app.models %}
+                        <li class="nav-item">
+                          <a class="nav-link" href="{{ model.admin_url }}">{{ model.name }}</a>
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </div>
+                </li>
+              {% endfor %}
+            {% else %}
+              <li class="nav-item"><p class="nav-link text-muted">No apps authorized.</p></li>
+            {% endif %}
+          </ul>
+        </nav>
+        
+        <div class="main-panel">
+          <div class="content-wrapper">
+            <div class="row">
+              <div class="col-sm-12">
+                
+                <div class="row">
+                  <div class="col-lg-12 grid-margin stretch-card">
+                    <div class="card card-rounded">
+                      <div class="card-body">
+                        <h4 class="card-title card-title-dash fw-bold mb-4">Site Administration Models</h4>
+                        
+                        {% if app_list %}
+                          {% for app in app_list %}
+                            <div class="mb-5">
+                              <h5 class="text-primary fw-bold mb-3 border-bottom pb-2">{{ app.name }}</h5>
+                              <div class="table-responsive">
+                                <table class="table table-hover select-table mb-4">
+                                  <thead>
+                                    <tr class="table-light">
+                                      <th style="width: 60%;">Model Name</th>
+                                      <th class="text-center" style="width: 20%;">Add Action</th>
+                                      <th class="text-center" style="width: 20%;">Change Action</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {% for model in app.models %}
+                                      <tr>
+                                        <td>
+                                          <a href="{{ model.admin_url }}" class="fw-bold text-decoration-none text-dark">{{ model.name }}</a>
+                                        </td>
+                                        <td class="text-center">
+                                          {% if model.add_url %}
+                                            <a href="{{ model.add_url }}" class="btn btn-sm btn-success text-white py-1"><i class="mdi mdi-plus"></i> Add</a>
+                                          {% else %}
+                                            <span class="text-muted small">None</span>
+                                          {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                          {% if model.changelist_url %}
+                                            <a href="{{ model.changelist_url }}" class="btn btn-sm btn-outline-primary py-1"><i class="mdi mdi-pencil"></i> Change</a>
+                                          {% else %}
+                                            <span class="text-muted small">None</span>
+                                          {% endif %}
+                                        </td>
+                                      </tr>
+                                    {% endfor %}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          {% endfor %}
+                        {% else %}
+                          <p class="text-muted">You don't have permission to view or edit anything right now.</p>
+                        {% endif %}
+                        
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                
+              </div>
+            </div>
+          </div>
+          
+          <footer class="footer">
+            <div class="d-sm-flex justify-content-center justify-content-sm-between">
+              <span class="text-muted text-center text-sm-left d-block d-sm-inline-block">Smart Clinic Custom Administration Panel</span>
+              <span class="float-none float-sm-end d-block mt-1 mt-sm-0 text-center">Copyright © 2026. All rights reserved.</span>
+            </div>
+          </footer>
+        </div>
+      </div>
+    </div>
+
+    <script src="{% static 'admin/dist/assets/vendors/js/vendor.bundle.base.js' %}"></script>
+    <script src="{% static 'admin/dist/assets/vendors/bootstrap-datepicker/bootstrap-datepicker.min.js' %}"></script>
+    <script src="{% static 'admin/dist/assets/js/off-canvas.js' %}"></script>
+    <script src="{% static 'admin/dist/assets/js/template.js' %}"></script>
+    <script src="{% static 'admin/dist/assets/js/settings.js' %}"></script>
+    <script src="{% static 'admin/dist/assets/js/hoverable-collapse.js' %}"></script>
+    <script src="{% static 'admin/dist/assets/js/todolist.js' %}"></script>
+  </body>
+</html>
