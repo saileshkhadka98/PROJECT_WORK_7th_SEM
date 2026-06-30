@@ -184,7 +184,7 @@ else:
     CORS_ALLOWED_ORIGINS = [
         "http://localhost:5173",   # React Vite default port
         "http://127.0.0.1:5173",
-        "http://10.32.17.218:5173",
+        "http://10.32.17.150:5173",
     ]
 
 

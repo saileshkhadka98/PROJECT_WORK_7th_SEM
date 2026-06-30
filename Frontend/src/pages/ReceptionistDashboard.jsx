@@ -681,7 +681,7 @@ function ReceptionistDashboard() {
                             )}
 
                             <div className="flex gap-3">
-                                <button type="submit" disabled={!patientId} className={`flex-1 py-2 rounded-lg font-semibold transition ${patientId ? 'bg-purple-700 text-white hover:bg-purple-800' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}>{patientId ? 'Issue & Pay' : 'Register First'}</button>
+                                <button type="submit" disabled={!patientId} className={`flex-1 py-2 rounded-lg font-semibold transition ${patientId ? 'bg-purple-700 text-white hover:bg-purple-800' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}>{patientId ? 'Issue' : 'Register First'}</button>
                                 <button type="button" onClick={() => { setShowIssueToken(false); setPatientId(null); setSearchMessage(''); setTokenForm({guest_name: '', urgency: 'normal', phone: '', address: '', doctor: ''}); }} className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300 transition font-semibold">Cancel</button>
                             </div>
                         </form>
